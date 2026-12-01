@@ -96,7 +96,7 @@ export async function fetchOwnedNotificationsFromApi({
   }
 }
 
-// 본문 없는 쓰기 요청(204 기대). 실패 시 화면에 보여줄 문구를 돌려준다.
+// 본문 없는 쓰기·삭제 요청(204 기대). 실패 시 화면에 보여줄 문구를 돌려준다.
 async function postAction(
   {
     baseUrl,
@@ -105,17 +105,20 @@ async function postAction(
     timeoutMs = NOTIFICATIONS_API_TIMEOUT_MS,
   }: NotificationsApiOptions,
   path: string,
-  failureText: string
+  failureText: string,
+  method: 'POST' | 'DELETE' = 'POST'
 ): Promise<{ error: string | null }> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetchImpl(`${baseUrl}${path}`, {
-      method: 'POST',
+      method,
       headers: { Authorization: `Bearer ${accessToken}` },
       signal: controller.signal,
     })
     if (response.status === 401) return { error: '로그인이 만료되었어요. 다시 로그인해주세요.' }
+    // 이미 지워진 알림은 삭제된 결과와 같다.
+    if (method === 'DELETE' && response.status === 404) return { error: null }
     if (!response.ok) return { error: `${failureText} (${response.status})` }
     return { error: null }
   } catch {
@@ -143,4 +146,15 @@ export function markAllNotificationsReadFromApi(
   options: NotificationsApiOptions
 ): Promise<{ error: string | null }> {
   return postAction(options, '/api/notifications/read-all', '알림을 모두 읽음으로 바꾸지 못했어요.')
+}
+
+export function deleteNotificationFromApi(
+  options: NotificationsApiOptions & { notificationId: string }
+): Promise<{ error: string | null }> {
+  return postAction(
+    options,
+    `/api/notifications/${encodeURIComponent(options.notificationId)}`,
+    '알림을 삭제하지 못했어요.',
+    'DELETE'
+  )
 }

@@ -55,7 +55,7 @@
 - [x] **F-14 알림 설정 변경** — 본인 알림 설정 조회·변경이 재로그인 후에도 유지되고 실패 시 복구된다. 선행: F-13. 서버 코드 변경 없이 앱을 F-13 API에 연결했고 store 검사(가짜 서버)로 확인했다. 실제 화면·실기기·실연동은 하지 않았다. 추적: [#238](https://github.com/Catsmanager/Clothic/issues/238).
 - [x] **F-15 알림 목록 조회** — 본인 알림만 읽고 정렬·빈 결과·조회 실패를 구분한다. 선행: F-02. 로컬 서버(두 스키마)·앱 store 검사로 확인했다. 실제 화면·실연동은 하지 않았다. 추적: [#240](https://github.com/Catsmanager/Clothic/issues/240).
 - [x] **F-16 알림 읽음 처리** — 개별·전체 읽음 처리가 본인 알림에만 적용되며 실패 시 상태가 복원된다. 선행: F-15. 로컬 서버(두 스키마)·앱 store 검사로 확인했다. 실제 화면·실연동은 하지 않았다. 추적: [#242](https://github.com/Catsmanager/Clothic/issues/242).
-- [ ] **F-17 알림 삭제** — 본인 알림만 삭제하고 목록·미읽음 상태를 갱신한다. 선행: F-15.
+- [x] **F-17 알림 삭제** — 본인 알림만 삭제하고 목록·미읽음 상태를 갱신한다. 선행: F-15. 로컬 서버(두 스키마)·앱 store 검사로 확인했다. 실제 화면·실연동은 하지 않았다. 추적: [#244](https://github.com/Catsmanager/Clothic/issues/244).
 - [ ] **F-18 계정 삭제** — 본인 재인증·데이터 정리·세션 종료를 기존 계약과 대조한다. 격리된 테스트 계정에서 성공·실패·다른 사용자 보존을 검증한 뒤 운영 적용을 판단한다. 선행: F-06~17.
 
 ## Supabase 독립 전환
@@ -96,6 +96,7 @@
 | P-08 | 파일 이동·참조 2곳 갱신, 로컬 문서 링크 검사 통과, `git check-ignore .vscode` 확인. 코드 변경 없음 | [PR #194](https://github.com/Catsmanager/Clothic/pull/194) 병합(bc9c347) | 해당 없음 |
 | P-09 | 규칙 문서 3개 갱신, 코드 변경 없음 | [PR #198](https://github.com/Catsmanager/Clothic/pull/198) | 해당 없음 |
 | R-02 준비 | 사용자 AWS 선택을 반영해 Lightsail 서울·1GB와 기존 Supabase 유지, 비용 경계·환경변수·HTTPS·관측·버전 복귀 검증 절차를 문서화. 코드 변경 없음. 실제 계정 접속·배포·복귀는 미검증이므로 미완료 유지 | 이슈 [#223](https://github.com/Catsmanager/Clothic/issues/223) | 미배포 |
+| F-17 | `DELETE /api/notifications/{id}`와 앱 removeNotification 연결. Java 25 `clean verify`: 전환 전 스키마 120개 중 110 통과·10 건너뜀, 자체 스키마 119 통과·1 건너뜀(신규 5개). 사용자 조건을 빼면 타인 알림 보존 테스트 실패 확인 후 복구. store 검사 기존 코드 13/19 → 19/19, 앱 핵심 138개·흐름·하네스 통과. 실제 화면·실연동 미실행 | 이슈 [#244](https://github.com/Catsmanager/Clothic/issues/244) | 미배포 |
 | F-16 | `POST /api/notifications/{id}/read`·`/read-all`과 앱 markRead/markAllRead 연결. Java 25 `clean verify`: 전환 전 스키마 115개 중 105 통과·10 건너뜀, 자체 스키마 114 통과·1 건너뜀(신규 5개). 사용자 조건을 빼면 2개 실패 확인 후 복구. store 검사 기존 코드 7/13 → 13/13, 앱 핵심 132개·흐름·하네스 통과. 실제 화면·실연동 미실행 | 이슈 [#242](https://github.com/Catsmanager/Clothic/issues/242) | 미배포 |
 | F-15 | `GET /api/notifications`(신규 notification 패키지)와 앱 fetchNotifications 연결(`frontend/lib/notificationsApi.ts`). Java 25 `clean verify`: 전환 전 스키마 110개 중 100 통과·10 건너뜀, 자체 스키마 109 통과·1 건너뜀(신규 5개). 사용자 조건을 빼면 3개 실패 확인 후 복구. 신규 store 검사 기존 코드 0/7 → 7/7, 앱 핵심 126개·흐름·하네스 통과. 실제 화면·실연동 미실행 | 이슈 [#240](https://github.com/Catsmanager/Clothic/issues/240) | 미배포 |
 | F-14 | 앱 notificationPrefsStore를 `GET/PATCH /api/profile`에 연결(`frontend/lib/profileApi.ts` 신규). 서버 코드 변경 없음. 신규 store 검사 기존 코드 0/8 → 8/8(조회·형식/사용자 검사·한 필드 변경·재로그인 후 유지·실패 복원·연속 변경·대기 중 재조회·계정 전환·기존 경로). 응답 사용자 확인만 끄면 2개 실패. 앱 핵심 119개·흐름·하네스 통과. 실제 화면·실연동 미실행 | 이슈 [#238](https://github.com/Catsmanager/Clothic/issues/238) | 미배포 |

@@ -37,4 +37,14 @@ public class NotificationService {
     public void markAllRead(UUID authenticatedUserId) {
         writer.markAllRead(Objects.requireNonNull(authenticatedUserId, "authenticatedUserId"));
     }
+
+    /** 타인/없는/이미 지운 알림은 같은 404다. */
+    @Transactional
+    public void delete(UUID authenticatedUserId, UUID notificationId) {
+        int deleted = writer.deleteOwned(Objects.requireNonNull(authenticatedUserId, "authenticatedUserId"),
+                Objects.requireNonNull(notificationId, "notificationId"));
+        if (deleted == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "notification not found");
+        // 기본 키 조건이므로 2행 이상은 불가능하다. 발생하면 되돌린다.
+        if (deleted != 1) throw new IllegalStateException("unexpected delete count");
+    }
 }
