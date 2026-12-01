@@ -1,5 +1,13 @@
 # LOG
 
+## 2026-12-01 — B-03 웹 DELETE 요청 CORS 허용 (#249)
+
+- S-03(#248) 실제 웹 확인을 준비하며 서버 CORS 설정을 대조하다, 허용 메서드가 GET·POST·PATCH뿐이라 웹에서 F-12·F-17·F-18의 DELETE 사전 요청이 막히는 것을 발견했다. 기존 테스트는 GET·POST 사전 요청만 확인했다. 기기 앱은 CORS를 쓰지 않아 영향이 없다.
+- 기준 main `396b4b0`과 `fix/249-cors-delete` 원격 ref의 동일 SHA를 편집 전에 확인했다(진행 중인 S-03 변경을 보존하려고 별도 작업 트리 사용).
+- 수정: `SecurityConfig`의 허용 메서드에 DELETE 추가. `CorsIntegrationTest`의 사전 요청 확인을 GET·POST·PATCH·DELETE로 넓혔다. 허용 출처·헤더·자격 증명 정책은 그대로다.
+- 검증(Java 25.0.2): 수정 전 코드에서 넓힌 테스트가 DELETE 사전 요청 `403`으로 실패함을 확인했다. 수정 후 `./mvnw --batch-mode clean verify` 통과(전환 전 스키마 125개 중 112 통과·13 건너뜀, 자체 스키마 124 통과·1 건너뜀). 앱 코드 변경 없음.
+- 변경 파일: `backend/src/main/java/com/clothic/backend/auth/SecurityConfig.java`, `backend/src/test/java/com/clothic/backend/auth/CorsIntegrationTest.java`, `plan.md`, `LOG.md`.
+
 ## 2026-12-01 — F-18 자체 로그인 계정 삭제 서버 API (#246)
 
 - 사용자 결정: Spring 서버는 Supabase 로그인 계정을 지울 권한이 없으므로 F-18은 자체 로그인(S-02)용으로 만들고, 재인증은 기존 `delete-account` 함수처럼 유효한 접근 토큰으로 대신한다. 앱 연결은 S-03 범위로 옮겼다.

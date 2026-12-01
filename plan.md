@@ -81,6 +81,7 @@
 - [ ] **R-04 전체 사용자 흐름 회귀** — 가입·로그인·옷장·코디·캘린더·통계·접근성·계정 전환을 실기기에서 확인하고 전환 전후 데이터 보존을 검증한다. 선행: 필요한 F 항목과 R-02.
 - [ ] **B-01 공개 정책 문서 복구** — 원문과 공개 주소를 대조하고 비로그인·모바일에서 본문을 확인한다. 추적: [#168](https://github.com/Catsmanager/Clothic/issues/168).
 - [ ] **B-02 앱 진입 무한 로딩 복구** — 발생 환경에서 재현·원인 수정 후 정상 세션·만료·오프라인·서버 오류 모두 로딩이 종료되는지 검증한다. 추적: [#174](https://github.com/Catsmanager/Clothic/issues/174).
+- [x] **B-03 웹 DELETE 요청 CORS 허용** — 서버 CORS 허용 메서드에 DELETE가 없어 웹에서 코디·알림·계정 삭제의 사전 요청이 403으로 막혔다. DELETE를 허용하고 사전 요청 검사를 GET·POST·PATCH·DELETE로 넓힌다. 기기 앱은 영향 없음. 추적: [#249](https://github.com/Catsmanager/Clothic/issues/249).
 
 ## 실행 기록
 
@@ -96,6 +97,7 @@
 | P-08 | 파일 이동·참조 2곳 갱신, 로컬 문서 링크 검사 통과, `git check-ignore .vscode` 확인. 코드 변경 없음 | [PR #194](https://github.com/Catsmanager/Clothic/pull/194) 병합(bc9c347) | 해당 없음 |
 | P-09 | 규칙 문서 3개 갱신, 코드 변경 없음 | [PR #198](https://github.com/Catsmanager/Clothic/pull/198) | 해당 없음 |
 | R-02 준비 | 사용자 AWS 선택을 반영해 Lightsail 서울·1GB와 기존 Supabase 유지, 비용 경계·환경변수·HTTPS·관측·버전 복귀 검증 절차를 문서화. 코드 변경 없음. 실제 계정 접속·배포·복귀는 미검증이므로 미완료 유지 | 이슈 [#223](https://github.com/Catsmanager/Clothic/issues/223) | 미배포 |
+| B-03 | CORS 허용 메서드에 DELETE 추가. 수정 전 `CorsIntegrationTest` DELETE 사전 요청 403 실패 → 수정 후 Java 25 `clean verify` 두 스키마 125개(112/124 통과, 13/1 건너뜀). 허용 출처·헤더·자격 증명 정책 불변 | 이슈 [#249](https://github.com/Catsmanager/Clothic/issues/249) | 미배포 |
 | F-18 | 자체 로그인용 `DELETE /api/account`(사용자 결정). Java 25 `clean verify`: 전환 전 스키마 125개 중 112 통과·13 건너뜀(자체 로그인 전용 3개 포함), 자체 스키마 124 통과·1 건너뜀(신규 5개: 본인 계정·데이터 전체 삭제와 다른 사용자 보존, 로그인·갱신 실패와 같은 이메일 재가입, 토큰·사용자 지정 쿼리 거부, Supabase 설정에서 404·불변, DB 실패 500 비노출). 삭제 조건을 넓히면 2개 실패 확인 후 복구. 앱 코드 변경 없음(연결은 S-03) | 이슈 [#246](https://github.com/Catsmanager/Clothic/issues/246) | 미배포 |
 | F-17 | `DELETE /api/notifications/{id}`와 앱 removeNotification 연결. Java 25 `clean verify`: 전환 전 스키마 120개 중 110 통과·10 건너뜀, 자체 스키마 119 통과·1 건너뜀(신규 5개). 사용자 조건을 빼면 타인 알림 보존 테스트 실패 확인 후 복구. store 검사 기존 코드 13/19 → 19/19, 앱 핵심 138개·흐름·하네스 통과. 실제 화면·실연동 미실행 | 이슈 [#244](https://github.com/Catsmanager/Clothic/issues/244) | 미배포 |
 | F-16 | `POST /api/notifications/{id}/read`·`/read-all`과 앱 markRead/markAllRead 연결. Java 25 `clean verify`: 전환 전 스키마 115개 중 105 통과·10 건너뜀, 자체 스키마 114 통과·1 건너뜀(신규 5개). 사용자 조건을 빼면 2개 실패 확인 후 복구. store 검사 기존 코드 7/13 → 13/13, 앱 핵심 132개·흐름·하네스 통과. 실제 화면·실연동 미실행 | 이슈 [#242](https://github.com/Catsmanager/Clothic/issues/242) | 미배포 |
