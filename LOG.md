@@ -1,5 +1,17 @@
 # LOG
 
+## 2026-12-01 — F-12 본인 코디 삭제 서버 전환 (#236)
+
+- 기준 main `2963670`과 `feat/236-delete-outfit` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 서버: `DELETE /api/outfits/{id}`(`OutfitDeleteService`, `OutfitWriter.deleteOwned`). 본인 행만 지우고 `204`, 타인/없는/이미 지운 기록은 `404`. 테스트 DB 권한과 배포용 역할 SQL 초안에 outfits DELETE를 추가했다.
+- 앱: `removeOutfit`이 서버 주소 설정 시 새 경로를 사용한다. 기존 낙관적 제거·실패 시 원래 자리 복원·늦은 목록/상세 차단을 유지하고 `404`는 이미 지워진 것으로 보고 성공 처리한다. 예외도 결과로 반환한다.
+- 저장 재시도와 삭제의 경합: 서버의 중복 저장 보호는 행이 있을 때만 동작해, 삭제 뒤 같은 요청 ID를 다시 보내면 기록이 되살아난다. 새 테이블(구조 변경) 대신 앱이 삭제 중·삭제한 ID의 저장 재시도를 보내지 않게 했다. 앱 재시작 뒤 재전송은 보호 범위 밖이며 현재 화면 흐름에서는 생기지 않는다.
+- 검증(Java 25.0.2): `./mvnw --batch-mode clean verify` 통과. 전환 전 스키마 105개 중 95 통과·10 건너뜀, 자체 스키마 104 통과·1 건너뜀. 신규 5개: 본인 삭제와 재조회 제외·다른 기록 보존, 반복 삭제 404, 타인/없는 기록 404와 불변, 토큰·ID·사용자 지정 쿼리·목록 경로 DELETE 405, DB 실패 500 비노출. 평가 유효성: DELETE의 사용자 조건을 빼면 타인 기록 보존 테스트가 실패함을 확인 후 복구.
+- 앱: store 검사 기존 코드 38/47 → 47/47(신규 7개, 예전 직접 삭제 mock을 전제한 기존 테스트 4개와 `outfitDiaryFreshness` 1개를 서버 전송 경로에 맞춤). 재전송 차단 조건만 끄면 해당 테스트 1개만 실패함을 확인. typecheck·lint·avatar·핵심 111개·흐름·하네스 6개 통과, 추적 파일 prettier 통과(로컬 `.github/modernize/` 로그 파일 문제는 F-11 기록과 같음).
+- 리뷰에서 수정한 문제: 삭제 중 계정이 바뀌면 세션 확인 결과보다 계정 변경을 먼저 확인해 이전 화면에 "로그인이 필요해요" 오류가 뜨지 않게 했다. 늦은 목록 테스트의 기대값이 기존 설계(삭제 시작 시 진행 중 목록 응답 폐기)와 달라 테스트를 고쳤다.
+- 변경 파일: `backend/src/main/java/com/clothic/backend/outfit/`(OutfitController, OutfitWriter, 신규 OutfitDeleteService), 테스트 `OutfitDeleteApiTest`·`OutfitDeleteFailureTest`, `backend/src/test/resources/db/99-grants.sql`·`owned/99-grants.sql`, `backend/README.md`, `docs/operations/CICD.md`, `frontend/lib/outfitsApi.ts`, `frontend/stores/outfitStore.ts`, `frontend/tests/outfitStore.test.mjs`, `frontend/tests/outfitDiaryFreshness.test.mjs`, `plan.md`, `LOG.md`.
+- 미확인: 실제 Supabase 개발 역할 DELETE 권한·실계정 연동, 실기기 화면, 운영 배포.
+
 ## 2026-12-01 — F-11 본인 코디 즐겨찾기 서버 전환 (#222)
 
 - 사용자가 S-03보다 F-11을 먼저 하기로 선택했다(앱에 Supabase 직접 호출이 남아 있어 로그인만 먼저 바꾸면 해당 기능이 멈추기 때문). 기존 이슈 #222의 원격 브랜치 `feat/222-outfit-favorites`(커밋 없음, ca20f7c)를 main `898d7ea`로 앞당겨 push하고 원격 ref가 같은 SHA임을 확인한 뒤 편집했다. 사라진 임시 작업 트리 기록 4개를 `git worktree prune`으로 정리했다(디렉터리가 없는 기록만 제거).

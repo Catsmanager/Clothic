@@ -77,7 +77,7 @@ async function requestOutfitJson({
   favorite = false,
 }: OutfitsApiOptions & {
   outfitId?: string
-  method?: 'GET' | 'POST' | 'PATCH'
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   body?: NewOutfit | DiaryPatch | FavoritePatch
   // true면 /api/outfits/{id}/favorite 즐겨찾기 전용 경로를 사용한다.
   favorite?: boolean
@@ -88,18 +88,22 @@ async function requestOutfitJson({
     ? '즐겨찾기 변경'
     : method === 'POST'
       ? '코디 저장'
-      : method === 'PATCH'
-        ? '코디 수정'
-        : outfitId === undefined
-          ? '코디 목록'
-          : '코디'
+      : method === 'DELETE'
+        ? '코디 삭제'
+        : method === 'PATCH'
+          ? '코디 수정'
+          : outfitId === undefined
+            ? '코디 목록'
+            : '코디'
   const failureText = favorite
     ? '즐겨찾기를 바꾸지 못했어요.'
     : method === 'POST'
       ? '코디를 저장하지 못했어요.'
-      : method === 'PATCH'
-        ? '코디를 수정하지 못했어요.'
-        : `${outfitId === undefined ? '코디 목록을' : '코디를'} 불러오지 못했어요.`
+      : method === 'DELETE'
+        ? '코디를 삭제하지 못했어요.'
+        : method === 'PATCH'
+          ? '코디를 수정하지 못했어요.'
+          : `${outfitId === undefined ? '코디 목록을' : '코디를'} 불러오지 못했어요.`
   try {
     const path =
       (outfitId === undefined ? '/api/outfits' : `/api/outfits/${encodeURIComponent(outfitId)}`) +
@@ -109,7 +113,7 @@ async function requestOutfitJson({
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/json',
-        ...(method !== 'GET' ? { 'Content-Type': 'application/json' } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal: controller.signal,
@@ -121,7 +125,11 @@ async function requestOutfitJson({
         notFound: false,
       }
     }
-    if (response.status === 404 && outfitId !== undefined && method === 'GET') {
+    if (
+      response.status === 404 &&
+      outfitId !== undefined &&
+      (method === 'GET' || method === 'DELETE')
+    ) {
       return { payload: null, error: null, notFound: true }
     }
     if (method === 'POST' && response.status === 409) {
@@ -138,6 +146,8 @@ async function requestOutfitJson({
         notFound: false,
       }
     }
+    // 삭제 성공(204)은 본문이 없다.
+    if (method === 'DELETE') return { payload: null, error: null, notFound: false }
     const payload: unknown = await response.json()
     return { payload, error: null, notFound: false }
   } catch {
@@ -235,4 +245,12 @@ export async function updateOwnedOutfitFavoriteFromApi(
     return { outfit: null, error: '즐겨찾기 변경 결과 형식이 올바르지 않아요.' }
   }
   return { outfit, error: null }
+}
+
+// 본인 코디 삭제. 이미 없는 기록(404)은 삭제된 결과와 같으므로 성공으로 본다.
+export async function deleteOwnedOutfitFromApi(
+  options: OutfitsApiOptions & { outfitId: string }
+): Promise<{ error: string | null }> {
+  const result = await requestOutfitJson({ ...options, method: 'DELETE' })
+  return { error: result.error }
 }
