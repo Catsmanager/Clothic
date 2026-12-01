@@ -1,5 +1,15 @@
 # LOG
 
+## 2026-12-01 — F-14 알림 설정 서버 조회·변경 전환 (#238)
+
+- 기준 main `3c98bab`과 `feat/238-notification-prefs` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 구현: `frontend/lib/profileApi.ts`(신규)가 `GET/PATCH /api/profile`(F-13)을 호출하고 응답의 `id`가 세션 사용자와 같고 두 설정이 불리언인지 검사한다. `notificationPrefsStore`의 `fetchPrefs`·`updatePref`가 서버 주소 설정 시 이 경로를 쓰고, 미설정 시 기존 직접 조회·수정을 유지한다. 기존 낙관적 변경·키별 순차 큐·확인 값 복원·계정 전환 차단은 그대로이며 예외도 잡아 값을 되돌린다. 서버 코드는 바꾸지 않았다.
+- 검증: 신규 `tests/notificationPrefsStore.test.mjs` 8개가 기존 store에서 0/8, 변경 후 8/8. 응답 사용자 ID 확인만 끄면 2개가 실패함을 확인 후 복구. typecheck·lint·avatar·핵심 119개·흐름·하네스 6개, 추적·신규 파일 prettier 통과. 서버 변경이 없어 Maven은 로컬에서 다시 실행하지 않았고 CI 결과로 확인한다.
+- 리뷰에서 수정한 문제: 계정 전환 테스트가 첫 조회 전송 전에 변경을 시작해(기존 설계상 첫 조회는 요청 전에 중단) 두 번째 조회를 잘못 붙잡고 시간 초과했다. 첫 조회 전송을 기다린 뒤 변경하도록 고쳤다.
+- 남은 점: 조회 실패 시 화면에는 기존처럼 기본값이 남고 오류 표시가 없다(기존 동작 유지, 새 UI는 범위 밖). 변경 실패도 값만 되돌리고 메시지는 없다.
+- 변경 파일: `frontend/lib/profileApi.ts`, `frontend/stores/notificationPrefsStore.ts`, `frontend/tests/notificationPrefsStore.test.mjs`, `backend/README.md`, `plan.md`, `LOG.md`.
+- 미확인: 실제 설정 화면·실기기, 실계정 연동, 운영 배포.
+
 ## 2026-12-01 — F-12 본인 코디 삭제 서버 전환 (#236)
 
 - 기준 main `2963670`과 `feat/236-delete-outfit` 원격 ref의 동일 SHA를 편집 전에 확인했다.
