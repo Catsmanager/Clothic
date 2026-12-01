@@ -50,7 +50,7 @@
 - [x] **F-09 코디 저장** — 날짜·착장 아이템·색상·기분·메모를 본인 기록으로 저장하고 재조회한다. 유효성 검사와 중복 제출을 확인한다. 선행: F-06, F-08.
 - [x] **F-10 코디 수정** — 기존 코디 필드 변경이 본인 데이터에만 적용되고 실패 시 앱 상태가 복구된다. 선행: F-09.
 - [x] **F-11 즐겨찾기 변경** — 본인 코디의 즐겨찾기를 바꾸고 빠른 연속 입력·저장 실패·재조회 결과를 검증한다. 선행: F-08. 로컬 서버(두 스키마)·앱 검사로 확인했다. 실제 Supabase 개발 역할 권한 추가와 실연동 검사는 하지 않았다. 추적: [#222](https://github.com/Catsmanager/Clothic/issues/222).
-- [ ] **F-12 코디 삭제** — 본인 코디만 삭제하고 실패·재조회·연관 화면 갱신을 검증한다. 저장 재시도와 삭제의 경합으로 기록이 되살아나지 않는지도 확인한다. 선행: F-08.
+- [x] **F-12 코디 삭제** — 본인 코디만 삭제하고 실패·재조회·연관 화면 갱신을 검증한다. 저장 재시도와 삭제의 경합으로 기록이 되살아나지 않는지도 확인한다. 선행: F-08. 로컬 서버(두 스키마)·앱 검사로 확인했다. 경합은 앱이 삭제한 저장 요청 ID의 재전송을 막는 방식이며 앱 재시작 후 재전송은 범위 밖이다. 실제 Supabase 개발 역할 권한·실연동은 하지 않았다. 추적: [#236](https://github.com/Catsmanager/Clothic/issues/236).
 - [x] **F-13 프로필 조회·변경** — 본인 프로필만 조회·수정하고 재로그인 후에도 복원된다. 선행: F-02.
 - [ ] **F-14 알림 설정 변경** — 본인 알림 설정 조회·변경이 재로그인 후에도 유지되고 실패 시 복구된다. 선행: F-13.
 - [ ] **F-15 알림 목록 조회** — 본인 알림만 읽고 정렬·빈 결과·조회 실패를 구분한다. 선행: F-02.
@@ -96,6 +96,7 @@
 | P-08 | 파일 이동·참조 2곳 갱신, 로컬 문서 링크 검사 통과, `git check-ignore .vscode` 확인. 코드 변경 없음 | [PR #194](https://github.com/Catsmanager/Clothic/pull/194) 병합(bc9c347) | 해당 없음 |
 | P-09 | 규칙 문서 3개 갱신, 코드 변경 없음 | [PR #198](https://github.com/Catsmanager/Clothic/pull/198) | 해당 없음 |
 | R-02 준비 | 사용자 AWS 선택을 반영해 Lightsail 서울·1GB와 기존 Supabase 유지, 비용 경계·환경변수·HTTPS·관측·버전 복귀 검증 절차를 문서화. 코드 변경 없음. 실제 계정 접속·배포·복귀는 미검증이므로 미완료 유지 | 이슈 [#223](https://github.com/Catsmanager/Clothic/issues/223) | 미배포 |
+| F-12 | `DELETE /api/outfits/{id}`와 앱 removeOutfit 연결, 삭제한 저장 요청 ID 재전송 차단. Java 25 `./mvnw --batch-mode clean verify`: 전환 전 스키마 105개 중 95 통과·10 건너뜀, 자체 스키마 104 통과·1 건너뜀(신규 5개). 사용자 조건을 빼면 타인 기록 보존 테스트 실패 확인 후 복구. 앱 store 검사 기존 코드 38/47 → 47/47, 재전송 차단만 끄면 해당 테스트 1개 실패. 앱 핵심 111개·흐름·하네스 통과. 실제 Supabase 개발 역할 권한·실연동 미실행 | 이슈 [#236](https://github.com/Catsmanager/Clothic/issues/236) | 미배포 |
 | F-11 | `PATCH /api/outfits/{id}/favorite`와 앱 toggleFavorite 연결. Java 25 `./mvnw --batch-mode clean verify`: 전환 전 스키마 100개 중 90 통과·10 건너뜀, 자체 스키마 99 통과·1 건너뜀(신규 6개). 사용자 조건과 트랜잭션을 함께 빼면 타인 기록 보존 테스트가 실패함을 확인 후 복구. 앱 store 검사 기존 코드 31/40 → 변경 후 40/40, 앱 핵심 104개·흐름·하네스 통과. 실제 Supabase 개발 역할 권한·실연동 미실행 | 이슈 [#222](https://github.com/Catsmanager/Clothic/issues/222) | 미배포 |
 | S-02 | `POST /api/auth/signup·login·refresh·logout`, Flyway V2(users 이메일·비밀번호 해시, refresh_tokens). Java 25 `./mvnw --batch-mode clean verify`: 전환 전 스키마 94개 중 84 통과·10 건너뜀(자체 인증 테스트), 자체 스키마 94개 중 93 통과·1 건너뜀(RLS). 인증 테스트 13개 추가. 리뷰에서 공개 경로의 400·409가 401로 바뀌는 문제를 찾아 수정. 앱 연결·실제 서버 미적용 | 이슈 [#233](https://github.com/Catsmanager/Clothic/issues/233) | 미배포 |
 | S-01 | Flyway(사용자 승인) 추가, `V1__initial_schema.sql`. Java 25 `./mvnw --batch-mode clean verify`: 전환 전 스키마 81/81, 자체 스키마 81개 중 80 통과·1 건너뜀(RLS 전용). 기존 77개에 빈 DB 기동·재실행·Supabase 객체 없음·삭제 연쇄·중복 방지 4개 추가. 열 이름을 틀리게 바꾸면 자체 스키마 실행만 실패하는지 확인 후 복구. 실제 서버 DB에는 미적용 | 이슈 [#231](https://github.com/Catsmanager/Clothic/issues/231) | 미배포 |

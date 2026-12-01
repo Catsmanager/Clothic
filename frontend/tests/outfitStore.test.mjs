@@ -345,13 +345,17 @@ test('늦은 목록도 저장 직후 로컬 코디와 진행 중인 즐겨찾기
 
 test('삭제 대기 중 재조회는 삭제 코디를 부활시키지 않고 실패 시 복원한다', async (t) => {
   const deletion = deferred()
-  const fixture = setup(t, { mutate: async () => deletion.promise })
+  const fixture = setup(t, {
+    fetchImpl: async (_url, init) =>
+      init.method === 'DELETE' ? deletion.promise : response([outfit(a)]),
+    mutate: async () => assert.fail('서버 설정 시 직접 삭제 우회 없음'),
+  })
   await fixture.store.getState().fetchOutfits()
   const pending = fixture.store.getState().removeOutfit(`outfit-${a}`)
   await fixture.store.getState().fetchOutfits()
   assert.deepEqual(fixture.store.getState().outfits, [])
-  deletion.resolve({ error: { message: 'delete failed' } })
-  assert.equal((await pending).error, 'delete failed')
+  deletion.resolve(response({}, 500))
+  assert.equal((await pending).error, '코디를 삭제하지 못했어요. (500)')
   assert.deepEqual(fixture.store.getState().outfits, [outfit(a)])
 })
 
@@ -479,7 +483,8 @@ test('상세 응답 대기 중 삭제된 코디는 복원되지 않는다', { ti
   const held = deferred()
   const started = deferred()
   const fixture = setup(t, {
-    fetchImpl: async () => {
+    fetchImpl: async (_url, init) => {
+      if (init.method === 'DELETE') return new Response(null, { status: 204 })
       started.resolve()
       return held.promise
     },
@@ -620,7 +625,8 @@ test(
     const held = deferred()
     const started = deferred()
     const fixture = setup(t, {
-      fetchImpl: async () => {
+      fetchImpl: async (_url, init) => {
+        if (init.method === 'DELETE') return new Response(null, { status: 204 })
         started.resolve()
         return held.promise
       },
@@ -889,11 +895,12 @@ test('수정 중 삭제가 실패하면 확인된 기분·메모를 반영해 �
   const deletion = deferred()
   const value = outfit(a, 'detail')
   const fixture = setup(t, {
-    fetchImpl: async () => {
+    fetchImpl: async (_url, init) => {
+      if (init.method === 'DELETE') return deletion.promise
       started.resolve()
       return patch.promise
     },
-    mutate: async (kind) => (kind === 'delete' ? deletion.promise : { error: null }),
+    mutate: async () => assert.fail('서버 설정 시 직접 쓰기 우회 없음'),
   })
   fixture.store.setState({ outfits: [value] })
   const pending = fixture.store.getState().updateDiary('detail', { mood: 'happy' })
@@ -905,7 +912,7 @@ test('수정 중 삭제가 실패하면 확인된 기분·메모를 반영해 �
   patch.resolve(response({ ...value, mood: 'happy' }))
   await pending
   assert.deepEqual(fixture.store.getState().outfits, [])
-  deletion.resolve({ error: { message: 'delete failed' } })
+  deletion.resolve(response({}, 500))
   await removing
   assert.deepEqual(fixture.store.getState().outfits, [{ ...value, mood: 'happy' }])
 })
@@ -1150,6 +1157,204 @@ test(
     fail = false
     assert.equal((await fixture.store.getState().toggleFavorite('detail', true)).error, null)
     assert.equal(fixture.store.getState().outfits[0].isFavorite, true)
+    assert.equal(calls, 0)
+  }
+)
+
+// F-12: 코디 삭제 서버 전환
+test(
+  '삭제는 본인 상세 경로로 본문 없이 DELETE하고 목록에서 제거한다',
+  { timeout: 1000 },
+  async (t) => {
+    const first = outfit(a, 'first')
+    const second = outfit(a, 'detail')
+    const calls = []
+    const fixture = setup(t, {
+      fetchImpl: async (url, init) => {
+        calls.push([url, init.method])
+        assert.equal(init.headers.Authorization, `Bearer token-${a}`)
+        assert.equal(init.body, undefined)
+        assert.equal(init.headers['Content-Type'], undefined)
+        return new Response(null, { status: 204 })
+      },
+      mutate: async () => assert.fail('서버 설정 시 직접 삭제 우회 없음'),
+    })
+    fixture.store.setState({ outfits: [first, second] })
+    assert.equal((await fixture.store.getState().removeOutfit('detail')).error, null)
+    assert.deepEqual(calls, [['http://server.test/api/outfits/detail', 'DELETE']])
+    assert.deepEqual(fixture.store.getState().outfits, [first])
+  }
+)
+
+test('이미 없는 기록(404)은 삭제된 것으로 보고 목록에서 제거한다', { timeout: 1000 }, async (t) => {
+  const fixture = setup(t, {
+    fetchImpl: async () => response({}, 404),
+    mutate: async () => assert.fail('직접 삭제 없음'),
+  })
+  fixture.store.setState({ outfits: [outfit(a, 'detail')] })
+  assert.equal((await fixture.store.getState().removeOutfit('detail')).error, null)
+  assert.deepEqual(fixture.store.getState().outfits, [])
+})
+
+test(
+  '실패·연결 오류·만료·세션 없음은 원래 자리에 복원하고 재시도할 수 있다',
+  { timeout: 1000 },
+  async (t) => {
+    const list = [outfit(a, 'first'), outfit(a, 'detail'), outfit(a, 'last')]
+    let next
+    let hasSession = true
+    let calls = 0
+    const fixture = setup(t, {
+      getSession: async () => ({ data: { session: hasSession ? session(a) : null } }),
+      fetchImpl: async () => {
+        calls++
+        if (next instanceof Error) throw next
+        return next
+      },
+      mutate: async () => assert.fail('직접 삭제 없음'),
+    })
+    fixture.store.setState({ outfits: list })
+    for (next of [response({}, 500), new Error('offline'), response({}, 401)]) {
+      assert.ok((await fixture.store.getState().removeOutfit('detail')).error)
+      assert.deepEqual(fixture.store.getState().outfits, list)
+    }
+    hasSession = false
+    assert.equal(
+      (await fixture.store.getState().removeOutfit('detail')).error,
+      '로그인이 필요해요.'
+    )
+    assert.deepEqual(fixture.store.getState().outfits, list)
+    assert.equal(calls, 3)
+    hasSession = true
+    next = new Response(null, { status: 204 })
+    assert.equal((await fixture.store.getState().removeOutfit('detail')).error, null)
+    assert.deepEqual(fixture.store.getState().outfits, [list[0], list[2]])
+  }
+)
+
+test(
+  '삭제 성공 뒤 늦은 목록·이전 상태 재조회는 삭제한 코디를 되살리지 않는다',
+  { timeout: 1000 },
+  async (t) => {
+    const held = deferred()
+    const started = deferred()
+    let reads = 0
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        if (init.method === 'DELETE') return new Response(null, { status: 204 })
+        if (reads++ === 0) {
+          started.resolve()
+          return held.promise
+        }
+        return response([outfit(a, 'detail'), outfit(a, 'other')])
+      },
+      mutate: async () => assert.fail('직접 삭제 없음'),
+    })
+    fixture.store.setState({ outfits: [outfit(a, 'detail')] })
+    const listing = fixture.store.getState().fetchOutfits()
+    await started.promise
+    assert.equal((await fixture.store.getState().removeOutfit('detail')).error, null)
+    held.resolve(response([outfit(a, 'detail')]))
+    await listing
+    assert.deepEqual(fixture.store.getState().outfits, [])
+    // 삭제 전 상태를 돌려주는 재조회가 와도 삭제한 코디는 제외한다.
+    await fixture.store.getState().fetchOutfits()
+    assert.deepEqual(
+      fixture.store.getState().outfits.map((value) => value.id),
+      ['other']
+    )
+  }
+)
+
+test(
+  '삭제했거나 삭제 중인 코디의 저장 요청 ID로 재시도하면 서버에 다시 보내지 않는다',
+  { timeout: 1000 },
+  async (t) => {
+    const input = saveInput()
+    const deletion = deferred()
+    const posts = []
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        if (init.method === 'DELETE') return deletion.promise
+        const body = JSON.parse(init.body)
+        posts.push(body.requestId)
+        return response(saved(body), 201)
+      },
+      mutate: async () => assert.fail('직접 쓰기 없음'),
+    })
+    assert.equal((await fixture.store.getState().addOutfit(input)).error, null)
+    assert.equal(posts.length, 1)
+    const removing = fixture.store.getState().removeOutfit(input.requestId)
+    assert.ok((await fixture.store.getState().addOutfit(input)).error)
+    deletion.resolve(new Response(null, { status: 204 }))
+    assert.equal((await removing).error, null)
+    const retried = await fixture.store.getState().addOutfit({
+      ...input,
+      requestId: input.requestId.toUpperCase(),
+    })
+    assert.ok(retried.error)
+    assert.equal(posts.length, 1)
+    assert.deepEqual(fixture.store.getState().outfits, [])
+    // 새 저장 요청 ID는 정상 저장된다.
+    const fresh = saveInput('92222222-2222-4222-8222-222222222222')
+    assert.equal((await fixture.store.getState().addOutfit(fresh)).error, null)
+    assert.deepEqual(posts, [input.requestId, fresh.requestId])
+  }
+)
+
+test(
+  '계정 전환 뒤 이전 사용자의 늦은 삭제 실패는 새 목록에 복원되지 않는다',
+  { timeout: 1000 },
+  async (t) => {
+    const deletion = deferred()
+    const started = deferred()
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        if (init.method === 'DELETE') {
+          started.resolve()
+          return deletion.promise
+        }
+        return response([outfit(b, 'mine')])
+      },
+      mutate: async () => assert.fail('직접 삭제 없음'),
+    })
+    await fixture.auth.getState().initialize()
+    fixture.store.setState({ outfits: [outfit(a, 'detail')] })
+    const removing = fixture.store.getState().removeOutfit('detail')
+    await started.promise
+    fixture.changeSession(session(b))
+    await fixture.store.getState().fetchOutfits()
+    deletion.resolve(response({}, 500))
+    await removing
+    assert.deepEqual(fixture.store.getState().outfits, [outfit(b, 'mine')])
+  }
+)
+
+test(
+  '서버 주소가 없으면 기존 직접 삭제를 유지하고 예외도 결과로 반환한다',
+  { timeout: 1000 },
+  async (t) => {
+    let fail = true
+    let calls = 0
+    const value = outfit(a, 'detail')
+    const fixture = setup(t, {
+      fetchImpl: async () => {
+        calls++
+        return response({})
+      },
+      mutate: async (kind) => {
+        assert.equal(kind, 'delete')
+        if (fail) throw new Error('legacy unavailable')
+        return { error: null }
+      },
+    })
+    delete process.env.EXPO_PUBLIC_CLOTHIC_API_URL
+    fixture.store.setState({ outfits: [value] })
+    assert.ok((await fixture.store.getState().removeOutfit('detail')).error)
+    assert.deepEqual(fixture.store.getState().outfits, [value])
+    fail = false
+    assert.equal((await fixture.store.getState().removeOutfit('detail')).error, null)
+    assert.deepEqual(fixture.store.getState().outfits, [])
     assert.equal(calls, 0)
   }
 )

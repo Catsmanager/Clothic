@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,13 +27,15 @@ public class OutfitController {
     private final OutfitCreateService creation;
     private final OutfitDiaryService diary;
     private final OutfitFavoriteService favorite;
+    private final OutfitDeleteService deletion;
 
     public OutfitController(OutfitQueryService service, OutfitCreateService creation, OutfitDiaryService diary,
-            OutfitFavoriteService favorite) {
+            OutfitFavoriteService favorite, OutfitDeleteService deletion) {
         this.service = service;
         this.creation = creation;
         this.diary = diary;
         this.favorite = favorite;
+        this.deletion = deletion;
     }
 
     @GetMapping(value = "/api/outfits", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -77,6 +80,16 @@ public class OutfitController {
         UUID userId = parseUuid(jwt.getSubject(), HttpStatus.UNAUTHORIZED);
         UUID id = parseUuid(outfitId, HttpStatus.BAD_REQUEST);
         return favorite.update(userId, id, OutfitFavoritePatch.fromJson(body));
+    }
+
+    @DeleteMapping("/api/outfits/{outfitId}")
+    public ResponseEntity<Void> deleteOutfit(@AuthenticationPrincipal Jwt jwt, @PathVariable String outfitId,
+            HttpServletRequest request) {
+        rejectUserParameters(request);
+        UUID userId = parseUuid(jwt.getSubject(), HttpStatus.UNAUTHORIZED);
+        UUID id = parseUuid(outfitId, HttpStatus.BAD_REQUEST);
+        deletion.delete(userId, id);
+        return ResponseEntity.noContent().build();
     }
 
     private static void rejectUserParameters(HttpServletRequest request) {

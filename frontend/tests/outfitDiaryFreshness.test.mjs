@@ -102,9 +102,10 @@ test(
 test('재조회 뒤 삭제가 실패하면 최근 메모를 그대로 복원한다', { timeout: 1000 }, async (t) => {
   const latest = { ...value, mood: 'happy', memo: '재조회한 메모' }
   let call = 0
-  const store = setup(t, async () =>
-    call++ === 0 ? response({ ...value, mood: 'happy' }) : response([latest])
-  )
+  const store = setup(t, async (_url, init) => {
+    if (init.method === 'DELETE') return response({}, 500)
+    return call++ === 0 ? response({ ...value, mood: 'happy' }) : response([latest])
+  })
   store.setState({ outfits: [value] })
   await store.getState().updateDiary('detail', { mood: 'happy' })
   await store.getState().fetchOutfits()

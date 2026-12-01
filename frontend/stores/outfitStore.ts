@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import {
+  deleteOwnedOutfitFromApi,
   fetchOwnedOutfitFromApi,
   fetchOwnedOutfitsFromApi,
   getOutfitsApiBaseUrl,
@@ -284,6 +285,10 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
       if (baseUrl) {
         if (!input.requestId)
           return { error: '저장 요청을 준비하지 못했어요. 화면을 다시 열어주세요.' }
+        // 삭제했거나 삭제 중인 코디의 저장 요청 ID를 다시 보내면 서버에 기록이 되살아난다.
+        const requestKey = input.requestId.toLowerCase()
+        if (deletedOutfitIds.has(requestKey) || blockedOutfitIds.has(requestKey))
+          return { error: '이미 삭제한 코디예요. 저장 화면을 다시 열어주세요.' }
         const { data, error } = await supabase.auth.getSession()
         if (generation !== storeGeneration)
           return { error: '계정이 변경되어 저장 결과를 반영하지 않았어요.' }
@@ -491,11 +496,36 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
     fetchSequence += 1
     set({ outfits: previousOutfits.filter((o) => o.id !== id), loading: false })
 
-    const { error } = await supabase.from('outfits').delete().eq('id', id)
-    if (generation !== storeGeneration) return { error: error?.message ?? null }
+    let errorMessage: string | null
+    try {
+      // 서버 주소 설정 시 토큰 사용자의 기록만 삭제한다. 미설정 시 기존 RLS 삭제를 유지한다.
+      const baseUrl = getOutfitsApiBaseUrl()
+      if (baseUrl) {
+        const { data, error } = await supabase.auth.getSession()
+        if (generation !== storeGeneration) {
+          errorMessage = null
+        } else if (error || !data.session?.access_token) {
+          errorMessage = '로그인이 필요해요.'
+        } else {
+          errorMessage = (
+            await deleteOwnedOutfitFromApi({
+              baseUrl,
+              accessToken: data.session.access_token,
+              outfitId: id,
+            })
+          ).error
+        }
+      } else {
+        const { error } = await supabase.from('outfits').delete().eq('id', id)
+        errorMessage = error?.message ?? null
+      }
+    } catch {
+      errorMessage = '코디를 삭제하지 못했어요. 다시 시도해주세요.'
+    }
+    if (generation !== storeGeneration) return { error: errorMessage }
     if (!isCurrentMutation(mutationKey, mutationVersion)) return { error: null }
     fetchSequence += 1
-    if (error) {
+    if (errorMessage) {
       if (blockedOutfitIds.get(id) === mutationVersion) blockedOutfitIds.delete(id)
       if (removedOutfit) {
         const restoredFavorite =
@@ -519,7 +549,7 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
           })(),
         })
       }
-      return { error: error.message }
+      return { error: errorMessage }
     }
     deletedOutfitIds.add(id)
     confirmedFavoriteValues.delete(id)

@@ -18,6 +18,10 @@ public class OutfitWriter {
         this.json = json;
     }
 
+    int deleteOwned(UUID userId, UUID outfitId) {
+        return jdbc.update("delete from public.outfits where user_id=? and id=?", userId, outfitId);
+    }
+
     int updateFavorite(UUID userId, UUID outfitId, boolean isFavorite) {
         return jdbc.update("update public.outfits set is_favorite=? where user_id=? and id=?",
                 isFavorite, userId, outfitId);
