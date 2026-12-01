@@ -11,9 +11,12 @@ import AuthSubmitButton from '../components/auth/AuthSubmitButton'
 import AuthTextField from '../components/auth/AuthTextField'
 import { colors } from '../constants/colors'
 import { spacing, radius } from '../constants/spacing'
+import { getAuthMode } from '../lib/authSession'
 import { useAuthStore } from '../stores/authStore'
 
 const LOGIN_CHARACTER = require('../assets/auth/login-character-cropped.png')
+// 서버 로그인 모드는 이메일 로그인만 지원한다. 비밀번호 재설정(S-04)·Apple(S-05)·카카오(S-06) 전까지 숨긴다.
+const EMAIL_ONLY = getAuthMode() === 'server'
 
 export default function LoginScreen() {
   const signInWithEmail = useAuthStore((s) => s.signInWithEmail)
@@ -35,7 +38,7 @@ export default function LoginScreen() {
     let mounted = true
 
     async function checkAppleAvailability() {
-      if (Platform.OS !== 'ios') return
+      if (EMAIL_ONLY || Platform.OS !== 'ios') return
       const available = await AppleAuthentication.isAvailableAsync()
       if (mounted) setAppleAvailable(available)
     }
@@ -113,15 +116,17 @@ export default function LoginScreen() {
           editable={!busy}
         />
 
-        <TouchableOpacity
-          style={styles.forgotLink}
-          onPress={() => router.push('/forgot-password')}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel="비밀번호 찾기"
-        >
-          <Text style={styles.forgotText}>비밀번호를 잊으셨나요?</Text>
-        </TouchableOpacity>
+        {!EMAIL_ONLY && (
+          <TouchableOpacity
+            style={styles.forgotLink}
+            onPress={() => router.push('/forgot-password')}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="비밀번호 찾기"
+          >
+            <Text style={styles.forgotText}>비밀번호를 잊으셨나요?</Text>
+          </TouchableOpacity>
+        )}
 
         <AuthErrorText message={error} />
 
@@ -146,23 +151,25 @@ export default function LoginScreen() {
           </TouchableOpacity>
         </View>
 
-        <AuthDivider />
+        {!EMAIL_ONLY && <AuthDivider />}
 
-        <TouchableOpacity
-          style={[styles.kakaoBtn, busy && styles.kakaoBtnDisabled]}
-          onPress={handleKakao}
-          activeOpacity={0.85}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={kakaoLoading ? '카카오 로그인 처리 중' : '카카오로 시작하기'}
-          accessibilityState={{ disabled: busy }}
-        >
-          {kakaoLoading ? (
-            <ActivityIndicator color={colors.text} />
-          ) : (
-            <Text style={styles.kakaoBtnText}>카카오로 시작하기</Text>
-          )}
-        </TouchableOpacity>
+        {!EMAIL_ONLY && (
+          <TouchableOpacity
+            style={[styles.kakaoBtn, busy && styles.kakaoBtnDisabled]}
+            onPress={handleKakao}
+            activeOpacity={0.85}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={kakaoLoading ? '카카오 로그인 처리 중' : '카카오로 시작하기'}
+            accessibilityState={{ disabled: busy }}
+          >
+            {kakaoLoading ? (
+              <ActivityIndicator color={colors.text} />
+            ) : (
+              <Text style={styles.kakaoBtnText}>카카오로 시작하기</Text>
+            )}
+          </TouchableOpacity>
+        )}
 
         {appleAvailable && (
           <AppleAuthentication.AppleAuthenticationButton

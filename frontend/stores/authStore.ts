@@ -4,8 +4,15 @@ import * as WebBrowser from 'expo-web-browser'
 import * as Linking from 'expo-linking'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import * as Crypto from 'expo-crypto'
-import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { getAuthMode, setServerAccessSessionProvider } from '../lib/authSession'
+import {
+  createServerAuth,
+  getServerApiBaseUrl,
+  type ServerAuth,
+  type ServerSession,
+} from '../lib/serverAuth'
+import { serverSessionStorage } from '../lib/serverSessionStorage'
 import { isOnboardingDone, setOnboardingDone } from '../lib/onboarding'
 import { useItemStore } from './itemStore'
 import { useNotificationPrefsStore } from './notificationPrefsStore'
@@ -36,9 +43,24 @@ function getUrlParam(url: string, key: string): string | null {
   return null
 }
 
+// 화면이 쓰는 최소 로그인 정보. Supabase Session/User도 이 형태를 만족한다.
+export interface AuthUser {
+  id: string
+  email?: string | null
+  created_at?: string
+}
+
+export interface AuthSession {
+  access_token: string
+  user: AuthUser
+}
+
+// 서버 로그인 모드에서 아직 옮기지 않은 기능(S-04~S-06).
+const SERVER_MODE_UNSUPPORTED = '서버 로그인에서는 아직 지원하지 않는 기능이에요.'
+
 interface AuthState {
-  session: Session | null
-  user: User | null
+  session: AuthSession | null
+  user: AuthUser | null
   // 온보딩 완료 여부(SecureStore에서 복원). 인증 가드의 분기에 사용한다.
   onboardingDone: boolean
   // 앱 시작 시 SecureStore에 저장된 세션·온보딩 플래그 복원이 끝났는지 여부.
@@ -59,6 +81,21 @@ interface AuthState {
 }
 
 let authSubscription: { unsubscribe: () => void } | null = null
+let serverAuth: ServerAuth | null = null
+
+function getServerAuth(): ServerAuth {
+  if (!serverAuth) {
+    serverAuth = createServerAuth({ baseUrl: getServerApiBaseUrl(), storage: serverSessionStorage })
+  }
+  return serverAuth
+}
+
+function toAuthSession(session: ServerSession | null): AuthSession | null {
+  if (!session) return null
+  return { access_token: session.accessToken, user: { id: session.userId, email: session.email } }
+}
+
+const isServerMode = () => getAuthMode() === 'server'
 
 function resetUserScopedStores(): void {
   useOutfitStore.getState().reset()
@@ -76,6 +113,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // 저장된 세션·온보딩 플래그를 복원하고 이후 인증 상태 변화를 구독한다.
   // root layout에서 1회만 호출한다.
   initialize: async () => {
+    if (isServerMode()) {
+      const auth = getServerAuth()
+      setServerAccessSessionProvider(() => auth.getAccessSession())
+      if (!authSubscription) {
+        // 로그인·갱신·만료·로그아웃 모두 이 경로로 반영한다. 다른 사용자로 바뀌거나 세션이 끝나면
+        // 이전 사용자의 데이터를 비운다(복원 직후 null → user는 유지).
+        authSubscription = {
+          unsubscribe: auth.subscribe((next) => {
+            const previousUserId = get().user?.id ?? null
+            const nextSession = toAuthSession(next)
+            if (previousUserId !== null && previousUserId !== (nextSession?.user.id ?? null)) {
+              resetUserScopedStores()
+            }
+            set({ session: nextSession, user: nextSession?.user ?? null })
+          }),
+        }
+      }
+      try {
+        const [restored, onboardingDone] = await Promise.all([auth.restore(), isOnboardingDone()])
+        const session = toAuthSession(restored)
+        set({ session, user: session?.user ?? null, onboardingDone, initialized: true })
+      } catch {
+        set({ initialized: true })
+      }
+      return
+    }
+
     try {
       const [{ data }, onboardingDone] = await Promise.all([
         supabase.auth.getSession(),
@@ -114,6 +178,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signUpWithEmail: async (email, password) => {
+    if (isServerMode()) {
+      // 서버 가입은 메일 확인 없이 바로 로그인된다(이메일 소유 확인은 S-04).
+      const { error } = await getServerAuth().signUp(email, password)
+      return { error, needsEmailConfirmation: false }
+    }
     const redirectTo = Linking.createURL('auth/callback')
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -131,6 +200,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signInWithEmail: async (email, password) => {
+    if (isServerMode()) return getServerAuth().signIn(email, password)
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) return { error: error.message }
     if (data.session) set({ session: data.session, user: data.session.user })
@@ -140,6 +210,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // 카카오 OAuth: 외부 브라우저에서 인증 후 리다이렉트된 code를 세션으로 교환한다.
   // 사전 설정 필요(docs/auth/KAKAO_OAUTH.md): Supabase Kakao provider + 카카오 디벨로퍼스 앱.
   signInWithKakao: async () => {
+    if (isServerMode()) return { error: SERVER_MODE_UNSUPPORTED }
     const redirectTo = Linking.createURL('auth/callback')
 
     const { data, error } = await supabase.auth.signInWithOAuth({
@@ -162,6 +233,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // Supabase에는 raw nonce를 전달한다(Supabase가 토큰의 해시와 대조).
   // 사전 설정 필요: Apple Developer "Sign in with Apple" + Supabase Apple provider.
   signInWithApple: async () => {
+    if (isServerMode()) return { error: SERVER_MODE_UNSUPPORTED }
     try {
       if (Platform.OS !== 'ios') {
         return { error: 'Apple 로그인은 iOS 기기에서만 사용할 수 있습니다.' }
@@ -209,6 +281,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // PKCE 흐름에선 Supabase verify 리다이렉트가 type=recovery를 떨구므로,
   // redirect_to에 intent=recovery 표식을 직접 심어 콜백에서 재설정 흐름을 구분한다.
   sendPasswordReset: async (email) => {
+    if (isServerMode()) return { error: SERVER_MODE_UNSUPPORTED }
     const redirectTo = Linking.createURL('auth/callback', { queryParams: { intent: 'recovery' } })
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
     return { error: error?.message ?? null }
@@ -216,11 +289,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   // 새 비밀번호 설정. recovery 세션이 열린 상태에서 호출한다.
   updatePassword: async (newPassword) => {
+    if (isServerMode()) return { error: SERVER_MODE_UNSUPPORTED }
     const { error } = await supabase.auth.updateUser({ password: newPassword })
     return { error: error?.message ?? null }
   },
 
   handleAuthCallback: async (url) => {
+    if (isServerMode()) return { error: SERVER_MODE_UNSUPPORTED }
     const callbackError = getUrlParam(url, 'error_description') ?? getUrlParam(url, 'error')
     if (callbackError) return { error: callbackError }
 
@@ -253,6 +328,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
+    if (isServerMode()) {
+      // 기기 세션은 항상 지운다. 서버의 갱신 토큰 폐기 실패는 로그아웃을 막지 않는다.
+      await getServerAuth().signOut()
+      resetUserScopedStores()
+      set({ session: null, user: null })
+      return { error: null }
+    }
     const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) return { error: error.message }
 
@@ -266,6 +348,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // 계정 영구 삭제: Edge Function(delete-account)이 데이터+auth 계정을 삭제한다.
   // 성공 시 무효해진 로컬 세션을 정리한다(scope: 'local' — 서버 재호출 없이 토큰 제거).
   deleteAccount: async () => {
+    if (isServerMode()) {
+      const { error } = await getServerAuth().deleteAccount()
+      if (error) return { error }
+      resetUserScopedStores()
+      set({ session: null, user: null })
+      return { error: null }
+    }
     const { error } = await supabase.functions.invoke('delete-account')
     if (error) return { error: error.message }
     resetUserScopedStores()

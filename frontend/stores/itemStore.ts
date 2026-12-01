@@ -7,6 +7,7 @@ import {
   getItemsApiBaseUrl,
 } from '../lib/itemsApi'
 import { supabase } from '../lib/supabase'
+import { getAccessSession } from '../lib/authSession'
 import {
   buildAnalyticsCatalogItems,
   buildOwnedCatalogItems,
@@ -86,9 +87,9 @@ export const useItemStore = create<ItemState>((set, get) => ({
     if (apiBaseUrl) {
       const staleResult = { item: null, error: '계정이 변경되어 추가 결과를 반영하지 않았어요.' }
       try {
-        const { data: sessionData } = await supabase.auth.getSession()
+        const access = await getAccessSession(supabase)
         if (generation !== storeGeneration) return staleResult
-        const accessToken = sessionData.session?.access_token
+        const accessToken = access?.accessToken
         if (!accessToken) return { item: null, error: '로그인이 필요해요.' }
         const result = await addOwnedCatalogItemFromApi({
           baseUrl: apiBaseUrl,
@@ -166,8 +167,8 @@ export const useItemStore = create<ItemState>((set, get) => ({
       // 서버 주소가 설정된 경우에만 Spring Boot API로 조회한다(명시적 개발 설정). 실패해도 직접 조회로 자동 우회하지 않는다.
       const apiBaseUrl = getItemsApiBaseUrl()
       if (apiBaseUrl) {
-        const { data: sessionData } = await supabase.auth.getSession()
-        const accessToken = sessionData.session?.access_token
+        const access = await getAccessSession(supabase)
+        const accessToken = access?.accessToken
         if (isStale()) return
         if (!accessToken) {
           set({ loading: false, error: '로그인이 필요해요.' })

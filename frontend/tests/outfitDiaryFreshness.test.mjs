@@ -52,7 +52,11 @@ function setup(t, handler) {
     else process.env.EXPO_PUBLIC_CLOTHIC_API_URL = url
   })
   const supabase = {
-    auth: { getSession: async () => ({ data: { session: { access_token: 'test' } } }) },
+    auth: {
+      getSession: async () => ({
+        data: { session: { access_token: 'test', user: { id: 'freshness-user' } } },
+      }),
+    },
     from: () => ({ delete: () => ({ eq: async () => ({ error: { message: 'delete failed' } }) }) }),
   }
   return loadStore('../stores/outfitStore.ts', { '../lib/supabase': { supabase } }).useOutfitStore

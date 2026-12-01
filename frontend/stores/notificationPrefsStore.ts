@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from '../lib/supabase'
+import { getAccessSession } from '../lib/authSession'
 import {
   fetchProfilePrefsFromApi,
   getProfileApiBaseUrl,
@@ -76,14 +77,13 @@ export const useNotificationPrefsStore = create<NotificationPrefsState>((set, ge
       // 서버 주소 설정 시 토큰 사용자의 프로필을 조회한다. 미설정 시 기존 직접 조회를 유지한다.
       const baseUrl = getProfileApiBaseUrl()
       if (baseUrl) {
-        const { data } = await supabase.auth.getSession()
+        const access = await getAccessSession(supabase)
         if (isStale()) return
-        const currentSession = data.session
-        if (currentSession?.access_token) {
+        if (access) {
           const result = await fetchProfilePrefsFromApi({
             baseUrl,
-            accessToken: currentSession.access_token,
-            userId: currentSession.user.id,
+            accessToken: access.accessToken,
+            userId: access.userId,
           })
           if (result.prefs) {
             loaded = {
@@ -155,14 +155,13 @@ export const useNotificationPrefsStore = create<NotificationPrefsState>((set, ge
         // 서버 주소 설정 시 토큰 사용자의 해당 설정만 바꾼다. 미설정 시 기존 직접 수정을 유지한다.
         const baseUrl = getProfileApiBaseUrl()
         if (baseUrl) {
-          const { data } = await supabase.auth.getSession()
+          const access = await getAccessSession(supabase)
           if (generation !== storeGeneration) return null
-          const currentSession = data.session
-          if (!currentSession?.access_token) return '로그인이 필요합니다.'
+          if (!access) return '로그인이 필요합니다.'
           const result = await updateProfilePrefsFromApi({
             baseUrl,
-            accessToken: currentSession.access_token,
-            userId: currentSession.user.id,
+            accessToken: access.accessToken,
+            userId: access.userId,
             patch:
               key === 'dailyReminder'
                 ? { dailyReminderEnabled: value }
