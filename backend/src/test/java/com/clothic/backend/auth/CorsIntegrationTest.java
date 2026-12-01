@@ -45,7 +45,8 @@ class CorsIntegrationTest {
 
     @Test
     void configuredOriginCanPreflightWithoutToken() throws Exception {
-        for (String method : java.util.List.of("GET", "POST")) {
+        // 앱이 쓰는 모든 메서드: 조회 GET, 저장 POST, 수정 PATCH, 삭제 DELETE(F-12·F-17·F-18).
+        for (String method : java.util.List.of("GET", "POST", "PATCH", "DELETE")) {
             HttpResponse<String> response = preflight(ORIGIN, method);
             assertEquals(200, response.statusCode());
             assertEquals(ORIGIN, response.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
