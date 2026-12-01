@@ -25,11 +25,14 @@ public class OutfitController {
 
     private final OutfitCreateService creation;
     private final OutfitDiaryService diary;
+    private final OutfitFavoriteService favorite;
 
-    public OutfitController(OutfitQueryService service, OutfitCreateService creation, OutfitDiaryService diary) {
+    public OutfitController(OutfitQueryService service, OutfitCreateService creation, OutfitDiaryService diary,
+            OutfitFavoriteService favorite) {
         this.service = service;
         this.creation = creation;
         this.diary = diary;
+        this.favorite = favorite;
     }
 
     @GetMapping(value = "/api/outfits", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -65,6 +68,15 @@ public class OutfitController {
         UUID userId = parseUuid(jwt.getSubject(), HttpStatus.UNAUTHORIZED);
         UUID id = parseUuid(outfitId, HttpStatus.BAD_REQUEST);
         return diary.update(userId, id, OutfitDiaryPatch.fromJson(body));
+    }
+
+    @PatchMapping(value = "/api/outfits/{outfitId}/favorite", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public OutfitResponse updateFavorite(@AuthenticationPrincipal Jwt jwt, @PathVariable String outfitId,
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        rejectUserParameters(request);
+        UUID userId = parseUuid(jwt.getSubject(), HttpStatus.UNAUTHORIZED);
+        UUID id = parseUuid(outfitId, HttpStatus.BAD_REQUEST);
+        return favorite.update(userId, id, OutfitFavoritePatch.fromJson(body));
     }
 
     private static void rejectUserParameters(HttpServletRequest request) {

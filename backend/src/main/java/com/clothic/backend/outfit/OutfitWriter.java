@@ -18,6 +18,11 @@ public class OutfitWriter {
         this.json = json;
     }
 
+    int updateFavorite(UUID userId, UUID outfitId, boolean isFavorite) {
+        return jdbc.update("update public.outfits set is_favorite=? where user_id=? and id=?",
+                isFavorite, userId, outfitId);
+    }
+
     int updateDiary(UUID userId, UUID outfitId, OutfitDiaryPatch patch) {
         if (patch.hasMood() && patch.hasMemo()) {
             return jdbc.update("update public.outfits set mood=?, memo=? where user_id=? and id=?",

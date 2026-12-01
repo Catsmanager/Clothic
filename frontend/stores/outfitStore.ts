@@ -7,6 +7,7 @@ import {
   getOutfitsApiBaseUrl,
   saveOwnedOutfitToApi,
   updateOwnedOutfitDiaryFromApi,
+  updateOwnedOutfitFavoriteFromApi,
 } from '../lib/outfitsApi'
 
 // DB(snake_case) Row를 앱(camelCase) 모델로 매핑한다. (DATA_MODEL.md 기준)
@@ -424,11 +425,35 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
     const patch: OutfitUpdate = { is_favorite: next }
     const errorMessage = await enqueueMutation(mutationKey, async () => {
       if (generation !== storeGeneration) return null
-      const { error } = await supabase.from('outfits').update(patch).eq('id', id)
-      if (!error && generation === storeGeneration && !deletedOutfitIds.has(id)) {
-        confirmedFavoriteValues.set(id, next)
+      try {
+        // 서버 주소 설정 시 토큰 사용자의 즐겨찾기만 바꾼다. 미설정 시 기존 RLS 쓰기를 유지한다.
+        const baseUrl = getOutfitsApiBaseUrl()
+        if (baseUrl) {
+          const { data, error } = await supabase.auth.getSession()
+          if (generation !== storeGeneration) return null
+          if (error || !data.session?.access_token) return '로그인이 필요해요.'
+          const result = await updateOwnedOutfitFavoriteFromApi({
+            baseUrl,
+            accessToken: data.session.access_token,
+            outfitId: id,
+            isFavorite: next,
+          })
+          if (result.error || !result.outfit) {
+            return result.error ?? '즐겨찾기 변경 결과를 읽지 못했어요.'
+          }
+          if (generation === storeGeneration && !deletedOutfitIds.has(id)) {
+            confirmedFavoriteValues.set(id, result.outfit.isFavorite)
+          }
+          return null
+        }
+        const { error } = await supabase.from('outfits').update(patch).eq('id', id)
+        if (!error && generation === storeGeneration && !deletedOutfitIds.has(id)) {
+          confirmedFavoriteValues.set(id, next)
+        }
+        return error?.message ?? null
+      } catch {
+        return '즐겨찾기를 바꾸지 못했어요. 다시 시도해주세요.'
       }
-      return error?.message ?? null
     })
     if (generation !== storeGeneration) return { error: errorMessage }
     if (!isCurrentMutation(mutationKey, mutationVersion)) return { error: null }

@@ -3,7 +3,7 @@ grant usage on schema public to clothic_backend;
 grant select, insert on public.items to clothic_backend;
 grant select, update on public.profiles to clothic_backend;
 grant select, insert on public.outfits to clothic_backend;
-grant update (mood, memo) on public.outfits to clothic_backend;
+grant update (mood, memo, is_favorite) on public.outfits to clothic_backend;
 -- S-02: 가입·로그인. 계정 생성 트리거가 profiles 행을 넣으므로 그 권한도 필요하다.
 grant select, insert on public.users to clothic_backend;
 grant insert on public.profiles to clothic_backend;
