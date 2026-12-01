@@ -1,5 +1,15 @@
 # LOG
 
+## 2026-12-01 — F-17 본인 알림 삭제 서버 전환 (#244)
+
+- 기준 main `d017d2e`와 `feat/244-notifications-delete` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 서버: `DELETE /api/notifications/{id}`(본인만, 204, 타인/없는/이미 지운 알림 404). `NotificationWriter.deleteOwned`, `NotificationService.delete`, 컨트롤러 추가. 테스트 DB 권한과 배포용 역할 SQL 초안에 notifications DELETE를 추가했다.
+- 앱: `deleteNotificationFromApi`(404는 성공)와 `notificationStore`의 `deleteNotification` 도우미로 서버 주소 설정 시 새 경로, 미설정 시 기존 직접 삭제를 쓴다. 기존 낙관적 제거·원래 자리/읽음 상태 복원·늦은 목록 차단 유지, 예외도 복원한다. 미읽음 표시는 목록에서 계산돼 함께 갱신된다.
+- 검증(Java 25.0.2): `./mvnw --batch-mode clean verify` 통과. 전환 전 스키마 120개 중 110 통과·10 건너뜀, 자체 스키마 119 통과·1 건너뜀. 신규 5개: 본인 삭제와 목록 제외, 반복 삭제 404, 타인/없는 알림 404와 불변, 토큰·ID·사용자 지정 쿼리·목록 경로 DELETE 405, DB 실패 500 비노출. 테스트 ID를 다른 테스트의 mock 요청 ID와 겹치지 않게 바꾼 뒤 알림 테스트 15개를 다시 통과했다. 평가 유효성: 삭제의 사용자 조건을 빼면 타인 알림 보존 테스트가 실패함을 확인 후 복구.
+- 앱: store 검사 기존 코드 13/19 → 19/19(신규 6개). typecheck·lint·avatar·핵심 138개·흐름·하네스 6개, prettier 통과.
+- 변경 파일: `backend/src/main/java/com/clothic/backend/notification/`(NotificationController, NotificationService, NotificationWriter), 테스트 `NotificationDeleteApiTest`·`NotificationDeleteFailureTest`, `backend/src/test/resources/db/99-grants.sql`·`owned/99-grants.sql`, `backend/README.md`, `docs/operations/CICD.md`, `frontend/lib/notificationsApi.ts`, `frontend/stores/notificationStore.ts`, `frontend/tests/notificationStore.test.mjs`, `plan.md`, `LOG.md`.
+- 미확인: 실제 알림 화면·실기기, 실계정 연동, 운영 배포.
+
 ## 2026-12-01 — F-16 본인 알림 읽음 처리 서버 전환 (#242)
 
 - 기준 main `b235d16`과 `feat/242-notifications-read` 원격 ref의 동일 SHA를 편집 전에 확인했다.

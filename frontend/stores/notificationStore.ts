@@ -4,6 +4,7 @@ import type { Feather } from '@expo/vector-icons'
 import type { Database } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
 import {
+  deleteNotificationFromApi,
   fetchOwnedNotificationsFromApi,
   getNotificationsApiBaseUrl,
   markAllNotificationsReadFromApi,
@@ -110,6 +111,27 @@ async function writeRead(id: string | null): Promise<{ error: { message: string 
     return { error: error ? { message: error.message } : null }
   } catch {
     return { error: { message: '알림 상태를 바꾸지 못했어요. 다시 시도해주세요.' } }
+  }
+}
+
+// 삭제: 서버 주소 설정 시 토큰 사용자 알림만 지우고, 미설정 시 기존 RLS 삭제를 유지한다.
+async function deleteNotification(id: string): Promise<{ error: { message: string } | null }> {
+  try {
+    const baseUrl = getNotificationsApiBaseUrl()
+    if (baseUrl) {
+      const { data, error } = await supabase.auth.getSession()
+      if (error || !data.session?.access_token) return { error: { message: '로그인이 필요해요.' } }
+      const result = await deleteNotificationFromApi({
+        baseUrl,
+        accessToken: data.session.access_token,
+        notificationId: id,
+      })
+      return { error: result.error === null ? null : { message: result.error } }
+    }
+    const { error } = await supabase.from('notifications').delete().eq('id', id)
+    return { error: error ? { message: error.message } : null }
+  } catch {
+    return { error: { message: '알림을 삭제하지 못했어요. 다시 시도해주세요.' } }
   }
 }
 
@@ -309,7 +331,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     fetchSequence += 1
     set({ notifications: previous.filter((item) => item.id !== id), loading: false })
 
-    const { error } = await supabase.from('notifications').delete().eq('id', id)
+    const { error } = await deleteNotification(id)
     if (generation !== storeGeneration) return
     if (mutationVersions.get(id) !== mutationVersion) return
     fetchSequence += 1

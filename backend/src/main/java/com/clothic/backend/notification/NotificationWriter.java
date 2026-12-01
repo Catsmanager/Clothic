@@ -21,4 +21,8 @@ public class NotificationWriter {
     int markAllRead(UUID userId) {
         return jdbc.update("update public.notifications set read = true where user_id = ? and read = false", userId);
     }
+
+    int deleteOwned(UUID userId, UUID notificationId) {
+        return jdbc.update("delete from public.notifications where user_id = ? and id = ?", userId, notificationId);
+    }
 }

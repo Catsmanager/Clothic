@@ -14,3 +14,5 @@ grant delete on public.outfits to clothic_backend;
 grant select on public.notifications to clothic_backend;
 -- F-16: 본인 알림 읽음 처리
 grant update (read) on public.notifications to clothic_backend;
+-- F-17: 본인 알림 삭제
+grant delete on public.notifications to clothic_backend;

@@ -294,6 +294,17 @@ Authorization: Bearer <사용자 접근 토큰>
 
 서버 주소를 설정한 앱의 `markRead`·`markAllRead`는 이 경로를 사용하고, 주소가 비어 있으면 기존 직접 쓰기를 유지한다. 기존 낙관적 변경·실패 시 확인 값 복원·대기 중 재조회 보호·계정 전환 차단을 유지하며 예외도 오류로 되돌린다.
 
+## 본인 알림 삭제 API (F-17)
+
+```http
+DELETE /api/notifications/{notificationId}
+Authorization: Bearer <사용자 접근 토큰>
+```
+
+본인 알림만 지우고 본문 없는 `204`를 반환한다. 타인/없는/이미 지운 알림은 동일 `404`(불변), 무효 인증 `401`, 잘못된 ID·사용자 지정 쿼리 `400`, DB 실패는 접속 정보 없는 `500`이다. 서버 역할에는 `notifications`의 `delete`가 필요하다.
+
+서버 주소를 설정한 앱의 `removeNotification`은 이 경로를 사용하고, 주소가 비어 있으면 기존 직접 삭제를 유지한다. `404`는 이미 지워진 것으로 보고 성공 처리한다. 기존 낙관적 제거·실패 시 원래 자리와 읽음 상태 복원·늦은 목록 차단·계정 전환 차단을 유지한다. 홈 미읽음 표시는 store 목록에서 계산하므로 함께 갱신된다.
+
 ## 요청이 지나가는 코드
 
 1. [ClothicBackendApplication.java](src/main/java/com/clothic/backend/ClothicBackendApplication.java)가 Spring Boot와 내장 웹 서버를 실행한다.

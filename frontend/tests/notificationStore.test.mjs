@@ -426,3 +426,163 @@ test(
     assert.equal(fixture.requests.length, 0)
   }
 )
+
+// F-17: 삭제 서버 전환
+const unread = (store) => store.getState().notifications.filter((item) => !item.read).length
+
+test(
+  '삭제는 본인 알림 경로로 본문 없이 DELETE하고 목록·미읽음 수를 갱신한다',
+  { timeout: 1000 },
+  async (t) => {
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) =>
+        init.method === 'DELETE'
+          ? new Response(null, { status: 204 })
+          : response([row('n1'), row('n2'), row('n3', { read: true })]),
+    })
+    await fixture.store.getState().fetchNotifications()
+    assert.equal(unread(fixture.store), 2)
+    await fixture.store.getState().removeNotification('n1')
+    const request = fixture.requests.find((value) => value.init.method === 'DELETE')
+    assert.equal(request.url, 'http://server.test/api/notifications/n1')
+    assert.equal(request.init.headers.Authorization, `Bearer token-${a}`)
+    assert.equal(request.init.body, undefined)
+    assert.deepEqual(ids(fixture.store), ['n2', 'n3'])
+    assert.equal(unread(fixture.store), 1)
+    assert.equal(fixture.store.getState().error, null)
+  }
+)
+
+test('이미 없는 알림(404)은 삭제된 것으로 보고 목록에서 제거한다', { timeout: 1000 }, async (t) => {
+  const fixture = setup(t, {
+    fetchImpl: async (_url, init) =>
+      init.method === 'DELETE' ? response({}, 404) : response([row('n1')]),
+  })
+  await fixture.store.getState().fetchNotifications()
+  await fixture.store.getState().removeNotification('n1')
+  assert.deepEqual(ids(fixture.store), [])
+  assert.equal(fixture.store.getState().error, null)
+})
+
+test(
+  '삭제 실패·만료·연결 오류·세션 없음은 원래 자리와 읽음 상태로 복원하고 재시도할 수 있다',
+  { timeout: 1000 },
+  async (t) => {
+    let next
+    let hasSession = true
+    const fixture = setup(t, {
+      getSession: async () => ({ data: { session: hasSession ? session(a) : null } }),
+      fetchImpl: async (_url, init) => {
+        if (init.method !== 'DELETE')
+          return response([row('n1'), row('n2', { read: true }), row('n3')])
+        if (next instanceof Error) throw next
+        return next
+      },
+    })
+    await fixture.store.getState().fetchNotifications()
+    const before = reads(fixture.store)
+    for (next of [response({}, 500), response({}, 401), new Error('offline')]) {
+      await fixture.store.getState().removeNotification('n2')
+      assert.deepEqual(reads(fixture.store), before)
+      assert.ok(fixture.store.getState().error)
+    }
+    hasSession = false
+    await fixture.store.getState().removeNotification('n2')
+    assert.deepEqual(reads(fixture.store), before)
+    assert.equal(fixture.store.getState().error, '로그인이 필요해요.')
+    hasSession = true
+    next = new Response(null, { status: 204 })
+    await fixture.store.getState().removeNotification('n2')
+    assert.deepEqual(ids(fixture.store), ['n1', 'n3'])
+  }
+)
+
+test(
+  '삭제 뒤 늦은 목록·이전 상태 재조회는 삭제한 알림을 되살리지 않는다',
+  { timeout: 1000 },
+  async (t) => {
+    const held = deferred()
+    const started = deferred()
+    let gets = 0
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        if (init.method === 'DELETE') return new Response(null, { status: 204 })
+        if (gets++ === 1) {
+          started.resolve()
+          return held.promise
+        }
+        return response([row('n1'), row('n2')])
+      },
+    })
+    await fixture.store.getState().fetchNotifications()
+    const late = fixture.store.getState().fetchNotifications()
+    await started.promise
+    await fixture.store.getState().removeNotification('n1')
+    held.resolve(response([row('n1'), row('n2')]))
+    await late
+    assert.deepEqual(ids(fixture.store), ['n2'])
+    await fixture.store.getState().fetchNotifications()
+    assert.deepEqual(ids(fixture.store), ['n2'])
+  }
+)
+
+test(
+  '계정 전환 뒤 이전 사용자의 늦은 삭제 실패는 새 목록에 복원되지 않는다',
+  { timeout: 1000 },
+  async (t) => {
+    const held = deferred()
+    let deleting = false
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        if (init.method === 'DELETE') {
+          deleting = true
+          return held.promise
+        }
+        return response([row(init.headers.Authorization.endsWith(a) ? 'mine-a' : 'mine-b')])
+      },
+    })
+    await fixture.store.getState().fetchNotifications()
+    const pending = fixture.store.getState().removeNotification('mine-a')
+    for (let wait = 0; !deleting && wait < 50; wait++) await new Promise((d) => setTimeout(d, 0))
+    fixture.switchUser(session(b))
+    await fixture.store.getState().fetchNotifications()
+    held.resolve(response({}, 500))
+    await pending
+    assert.deepEqual(ids(fixture.store), ['mine-b'])
+    assert.equal(fixture.store.getState().error, null)
+  }
+)
+
+test(
+  '서버 주소가 없으면 기존 직접 삭제를 유지하고 예외도 복원한다',
+  { timeout: 1000 },
+  async (t) => {
+    let fail = true
+    const deletes = []
+    const fixture = setup(t, {
+      legacy: () => ({
+        delete: () => ({
+          eq: async (key, value) => {
+            deletes.push([key, value])
+            if (fail) throw new Error('legacy unavailable')
+            return { error: null }
+          },
+        }),
+      }),
+    })
+    delete process.env.EXPO_PUBLIC_CLOTHIC_API_URL
+    const item = { ...row('n1'), time: '방금 전' }
+    fixture.store.setState({ notifications: [item] })
+    await fixture.store.getState().removeNotification('n1')
+    assert.deepEqual(ids(fixture.store), ['n1'])
+    assert.ok(fixture.store.getState().error)
+    fail = false
+    await fixture.store.getState().removeNotification('n1')
+    assert.deepEqual(ids(fixture.store), [])
+    assert.deepEqual(deletes, [
+      ['id', 'n1'],
+      ['id', 'n1'],
+    ])
+    assert.equal(fixture.requests.length, 0)
+  }
+)
