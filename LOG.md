@@ -1,5 +1,16 @@
 # LOG
 
+## 2026-12-01 — F-15 본인 알림 목록 서버 조회 전환 (#240)
+
+- 기준 main `1752c76`과 `feat/240-notifications-list` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 서버: 신규 `notification` 패키지(`NotificationController`·`NotificationService`·`NotificationRepository`·`NotificationResponse`)로 `GET /api/notifications`. 토큰 사용자 행만 `created_at DESC, id ASC`, 응답에 사용자 ID 없음, 값은 바꾸지 않는다. 테스트 DB 권한과 배포용 역할 SQL 초안에 notifications SELECT를 추가했다.
+- 앱: `frontend/lib/notificationsApi.ts`(신규)가 응답 형식을 검사하고 `notificationStore.fetchNotifications`가 서버 주소 설정 시 이를 사용한다. 기존 type 필터·아이콘 대체·읽음 대기/삭제 보호·늦은 응답 차단 유지. 예외를 잡아 로딩이 끝나지 않던 경로(기존 직접 조회 예외 포함)도 오류로 끝낸다.
+- 검증(Java 25.0.2): `./mvnw --batch-mode clean verify` 통과. 전환 전 스키마 110개 중 100 통과·10 건너뜀, 자체 스키마 109 통과·1 건너뜀. 신규 5개: 본인만·최신순·같은 시각 id 순, 필드 계약·원값 유지·마이크로초, 빈 결과 `[]`, 토큰/사용자 지정 쿼리, DB 실패 500 비노출. 평가 유효성: 조회의 사용자 조건을 빼면 3개가 실패함을 확인 후 복구.
+- 앱: 신규 `tests/notificationStore.test.mjs` 7개가 기존 store에서 0/7, 변경 후 7/7. typecheck·lint·avatar·핵심 126개·흐름·하네스 6개, prettier 통과.
+- 리뷰에서 수정한 문제: 새 테스트가 남긴 알림 행 때문에 `auth.users`를 통째로 지우는 기존 테스트가 외래 키(Supabase 원본 notifications FK는 연쇄 삭제 없음)에 걸려 실패했다. 테스트 종료 시 알림 행을 정리하도록 고쳤다.
+- 변경 파일: `backend/src/main/java/com/clothic/backend/notification/` 신규 4개, 테스트 `NotificationsApiTest`·`NotificationsApiFailureTest`, `backend/src/test/resources/db/99-grants.sql`·`owned/99-grants.sql`, `backend/README.md`, `docs/operations/CICD.md`, `frontend/lib/notificationsApi.ts`, `frontend/stores/notificationStore.ts`, `frontend/tests/notificationStore.test.mjs`, `plan.md`, `LOG.md`.
+- 미확인: 실제 알림 화면·실기기, 실계정 연동, 운영 배포.
+
 ## 2026-12-01 — F-14 알림 설정 서버 조회·변경 전환 (#238)
 
 - 기준 main `3c98bab`과 `feat/238-notification-prefs` 원격 ref의 동일 SHA를 편집 전에 확인했다.
