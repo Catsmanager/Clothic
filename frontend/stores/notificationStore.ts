@@ -3,7 +3,12 @@ import type { ComponentProps } from 'react'
 import type { Feather } from '@expo/vector-icons'
 import type { Database } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
-import { fetchOwnedNotificationsFromApi, getNotificationsApiBaseUrl } from '../lib/notificationsApi'
+import {
+  fetchOwnedNotificationsFromApi,
+  getNotificationsApiBaseUrl,
+  markAllNotificationsReadFromApi,
+  markNotificationReadFromApi,
+} from '../lib/notificationsApi'
 import { NOTIFICATION_TYPE_ICONS, type NotificationType } from '../constants/notifications'
 
 type NotificationRow = Database['public']['Tables']['notifications']['Row']
@@ -84,6 +89,29 @@ const pendingReadValues = new Map<string, { version: number; value: boolean }>()
 const blockedNotificationIds = new Map<string, number>()
 const confirmedReadValues = new Map<string, boolean>()
 const deletedNotificationIds = new Set<string>()
+
+// 읽음 쓰기: 서버 주소 설정 시 토큰 사용자 알림만 바꾸고, 미설정 시 기존 RLS 쓰기를 유지한다.
+// id가 null이면 전체 읽음. 예외도 오류 문구로 돌려준다.
+async function writeRead(id: string | null): Promise<{ error: { message: string } | null }> {
+  try {
+    const baseUrl = getNotificationsApiBaseUrl()
+    if (baseUrl) {
+      const { data, error } = await supabase.auth.getSession()
+      if (error || !data.session?.access_token) return { error: { message: '로그인이 필요해요.' } }
+      const options = { baseUrl, accessToken: data.session.access_token }
+      const result =
+        id === null
+          ? await markAllNotificationsReadFromApi(options)
+          : await markNotificationReadFromApi({ ...options, notificationId: id })
+      return { error: result.error === null ? null : { message: result.error } }
+    }
+    const query = supabase.from('notifications').update({ read: true })
+    const { error } = id === null ? await query.eq('read', false) : await query.eq('id', id)
+    return { error: error ? { message: error.message } : null }
+  } catch {
+    return { error: { message: '알림 상태를 바꾸지 못했어요. 다시 시도해주세요.' } }
+  }
+}
 
 function beginMutation(id: string): number {
   const version = (mutationSequence += 1)
@@ -193,7 +221,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       ),
     })
 
-    const { error } = await supabase.from('notifications').update({ read: true }).eq('id', id)
+    const { error } = await writeRead(id)
     if (generation !== storeGeneration) return
     if (!error && !deletedNotificationIds.has(id)) confirmedReadValues.set(id, true)
     if (mutationVersions.get(id) !== mutationVersion) {
@@ -248,7 +276,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       loading: false,
     })
 
-    const { error } = await supabase.from('notifications').update({ read: true }).eq('read', false)
+    const { error } = await writeRead(null)
     if (generation !== storeGeneration) return
     if (!error) {
       for (const { id } of previous) {

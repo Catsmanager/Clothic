@@ -95,3 +95,52 @@ export async function fetchOwnedNotificationsFromApi({
     clearTimeout(timer)
   }
 }
+
+// 본문 없는 쓰기 요청(204 기대). 실패 시 화면에 보여줄 문구를 돌려준다.
+async function postAction(
+  {
+    baseUrl,
+    accessToken,
+    fetchImpl = fetch,
+    timeoutMs = NOTIFICATIONS_API_TIMEOUT_MS,
+  }: NotificationsApiOptions,
+  path: string,
+  failureText: string
+): Promise<{ error: string | null }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: controller.signal,
+    })
+    if (response.status === 401) return { error: '로그인이 만료되었어요. 다시 로그인해주세요.' }
+    if (!response.ok) return { error: `${failureText} (${response.status})` }
+    return { error: null }
+  } catch {
+    return {
+      error: controller.signal.aborted
+        ? '알림 요청이 시간을 초과했어요. 다시 시도해주세요.'
+        : `${failureText} 다시 시도해주세요.`,
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function markNotificationReadFromApi(
+  options: NotificationsApiOptions & { notificationId: string }
+): Promise<{ error: string | null }> {
+  return postAction(
+    options,
+    `/api/notifications/${encodeURIComponent(options.notificationId)}/read`,
+    '알림을 읽음으로 바꾸지 못했어요.'
+  )
+}
+
+export function markAllNotificationsReadFromApi(
+  options: NotificationsApiOptions
+): Promise<{ error: string | null }> {
+  return postAction(options, '/api/notifications/read-all', '알림을 모두 읽음으로 바꾸지 못했어요.')
+}

@@ -5,9 +5,12 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -25,6 +28,22 @@ public class NotificationController {
     public List<NotificationResponse> listOwned(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
         rejectUserParameters(request);
         return service.findOwned(parseUuid(jwt.getSubject(), HttpStatus.UNAUTHORIZED));
+    }
+
+    @PostMapping("/api/notifications/{notificationId}/read")
+    public ResponseEntity<Void> markRead(@AuthenticationPrincipal Jwt jwt, @PathVariable String notificationId,
+            HttpServletRequest request) {
+        rejectUserParameters(request);
+        UUID userId = parseUuid(jwt.getSubject(), HttpStatus.UNAUTHORIZED);
+        service.markRead(userId, parseUuid(notificationId, HttpStatus.BAD_REQUEST));
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/api/notifications/read-all")
+    public ResponseEntity<Void> markAllRead(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        rejectUserParameters(request);
+        service.markAllRead(parseUuid(jwt.getSubject(), HttpStatus.UNAUTHORIZED));
+        return ResponseEntity.noContent().build();
     }
 
     private static void rejectUserParameters(HttpServletRequest request) {

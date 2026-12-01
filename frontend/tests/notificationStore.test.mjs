@@ -256,3 +256,173 @@ test(
     assert.equal(fixture.requests.length, 0)
   }
 )
+
+// F-16: 읽음 처리 서버 전환
+const reads = (store) => store.getState().notifications.map((item) => [item.id, item.read])
+
+test(
+  '개별 읽음은 본인 알림 읽음 경로로 본문 없이 POST하고 해당 알림만 바꾼다',
+  { timeout: 1000 },
+  async (t) => {
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) =>
+        init.method === 'POST'
+          ? new Response(null, { status: 204 })
+          : response([row('n1'), row('n2')]),
+    })
+    await fixture.store.getState().fetchNotifications()
+    await fixture.store.getState().markRead('n1')
+    const post = fixture.requests.find((request) => request.init.method === 'POST')
+    assert.equal(post.url, 'http://server.test/api/notifications/n1/read')
+    assert.equal(post.init.headers.Authorization, `Bearer token-${a}`)
+    assert.equal(post.init.body, undefined)
+    assert.deepEqual(reads(fixture.store), [
+      ['n1', true],
+      ['n2', false],
+    ])
+    assert.equal(fixture.store.getState().error, null)
+  }
+)
+
+test(
+  '개별 읽음 실패·없는 알림·만료·연결 오류는 읽지 않음으로 되돌리고 재시도할 수 있다',
+  { timeout: 1000 },
+  async (t) => {
+    let next
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        if (init.method !== 'POST') return response([row('n1')])
+        if (next instanceof Error) throw next
+        return next
+      },
+    })
+    await fixture.store.getState().fetchNotifications()
+    for (next of [response({}, 500), response({}, 404), response({}, 401), new Error('offline')]) {
+      await fixture.store.getState().markRead('n1')
+      assert.deepEqual(reads(fixture.store), [['n1', false]])
+      assert.ok(fixture.store.getState().error)
+    }
+    next = new Response(null, { status: 204 })
+    await fixture.store.getState().markRead('n1')
+    assert.deepEqual(reads(fixture.store), [['n1', true]])
+  }
+)
+
+test(
+  '전체 읽음은 read-all 경로를 쓰고 실패하면 각 알림의 확인된 값으로 되돌린다',
+  { timeout: 1000 },
+  async (t) => {
+    let next = response({}, 500)
+    const fixture = setup(t, {
+      fetchImpl: async (url, init) => {
+        if (init.method !== 'POST') return response([row('n1'), row('n2', { read: true })])
+        assert.equal(url, 'http://server.test/api/notifications/read-all')
+        return next
+      },
+    })
+    await fixture.store.getState().fetchNotifications()
+    await fixture.store.getState().markAllRead()
+    assert.deepEqual(reads(fixture.store), [
+      ['n1', false],
+      ['n2', true],
+    ])
+    assert.ok(fixture.store.getState().error)
+    next = new Response(null, { status: 204 })
+    await fixture.store.getState().markAllRead()
+    assert.deepEqual(reads(fixture.store), [
+      ['n1', true],
+      ['n2', true],
+    ])
+  }
+)
+
+test(
+  '읽음 대기 중 재조회는 읽음 값을 유지하고 완료 뒤 재조회는 서버 값을 따른다',
+  { timeout: 1000 },
+  async (t) => {
+    const held = deferred()
+    let serverRead = false
+    let posted = false
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        if (init.method === 'POST') {
+          posted = true
+          return held.promise
+        }
+        return response([row('n1', { read: serverRead })])
+      },
+    })
+    await fixture.store.getState().fetchNotifications()
+    const pending = fixture.store.getState().markRead('n1')
+    for (let wait = 0; !posted && wait < 50; wait++) await new Promise((d) => setTimeout(d, 0))
+    await fixture.store.getState().fetchNotifications()
+    assert.deepEqual(reads(fixture.store), [['n1', true]])
+    serverRead = true
+    held.resolve(new Response(null, { status: 204 }))
+    await pending
+    await fixture.store.getState().fetchNotifications()
+    assert.deepEqual(reads(fixture.store), [['n1', true]])
+  }
+)
+
+test(
+  '계정 전환 뒤 이전 사용자의 늦은 읽음 실패는 새 목록을 바꾸지 않는다',
+  { timeout: 1000 },
+  async (t) => {
+    const held = deferred()
+    let posted = false
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        if (init.method === 'POST') {
+          posted = true
+          return held.promise
+        }
+        return response([row(init.headers.Authorization.endsWith(a) ? 'mine-a' : 'mine-b')])
+      },
+    })
+    await fixture.store.getState().fetchNotifications()
+    const pending = fixture.store.getState().markRead('mine-a')
+    for (let wait = 0; !posted && wait < 50; wait++) await new Promise((d) => setTimeout(d, 0))
+    fixture.switchUser(session(b))
+    await fixture.store.getState().fetchNotifications()
+    held.resolve(response({}, 500))
+    await pending
+    assert.deepEqual(reads(fixture.store), [['mine-b', false]])
+    assert.equal(fixture.store.getState().error, null)
+  }
+)
+
+test(
+  '서버 주소가 없으면 기존 직접 읽음 쓰기를 유지하고 예외도 되돌린다',
+  { timeout: 1000 },
+  async (t) => {
+    let fail = true
+    const writes = []
+    const fixture = setup(t, {
+      legacy: () => ({
+        update: (patch) => ({
+          eq: async (key, value) => {
+            writes.push([patch, key, value])
+            if (fail) throw new Error('legacy unavailable')
+            return { error: null }
+          },
+        }),
+      }),
+    })
+    delete process.env.EXPO_PUBLIC_CLOTHIC_API_URL
+    const item = { ...row('n1'), time: '방금 전' }
+    fixture.store.setState({ notifications: [item] })
+    await fixture.store.getState().markRead('n1')
+    assert.deepEqual(reads(fixture.store), [['n1', false]])
+    fail = false
+    await fixture.store.getState().markRead('n1')
+    await fixture.store.getState().markAllRead()
+    assert.deepEqual(reads(fixture.store), [['n1', true]])
+    assert.deepEqual(writes, [
+      [{ read: true }, 'id', 'n1'],
+      [{ read: true }, 'id', 'n1'],
+      [{ read: true }, 'read', false],
+    ])
+    assert.equal(fixture.requests.length, 0)
+  }
+)
