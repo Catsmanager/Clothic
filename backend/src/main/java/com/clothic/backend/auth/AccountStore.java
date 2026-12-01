@@ -38,4 +38,9 @@ class AccountStore {
                 (row, index) -> Optional.ofNullable(row.getString("email")), id)
                 .stream().findFirst().flatMap(email -> email);
     }
+
+    /** 계정 행을 지운다. 외래 키의 on delete cascade로 프로필·아이템·코디·알림·갱신 토큰도 함께 지워진다. */
+    int delete(UUID id) {
+        return jdbc.update("delete from public.users where id = ?", id);
+    }
 }

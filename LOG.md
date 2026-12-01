@@ -1,5 +1,14 @@
 # LOG
 
+## 2026-12-01 — F-18 자체 로그인 계정 삭제 서버 API (#246)
+
+- 사용자 결정: Spring 서버는 Supabase 로그인 계정을 지울 권한이 없으므로 F-18은 자체 로그인(S-02)용으로 만들고, 재인증은 기존 `delete-account` 함수처럼 유효한 접근 토큰으로 대신한다. 앱 연결은 S-03 범위로 옮겼다.
+- 기준 main `86438a7`과 `feat/246-account-deletion` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 구현: `AccountController`(신규) `DELETE /api/account`, `AuthService.deleteAccount`, `AccountStore.delete`. `users` 행 삭제의 외래 키 연쇄로 프로필·아이템·코디·알림·갱신 토큰이 한 트랜잭션에서 지워진다. 자체 인증이 꺼져 있으면 `404`. 자체 스키마 테스트 권한에 `users` DELETE를 추가했다.
+- 검증(Java 25.0.2): `./mvnw --batch-mode clean verify` 통과. 전환 전 스키마 125개 중 112 통과·13 건너뜀, 자체 스키마 124 통과·1 건너뜀. 신규 5개: 본인 계정·전체 데이터 삭제와 다른 사용자 보존, 삭제 후 로그인·갱신 `401`·재삭제/프로필 `404`·같은 이메일 재가입은 새 계정, 토큰 누락·변조 `401`과 사용자 지정 쿼리 `400`에서 불변, Supabase 토큰 설정에서 `404`·사용자 유지, DB 실패 `500` 비노출. 평가 유효성: 삭제 조건을 다른 계정까지 넓히면 2개가 실패함을 확인 후 복구.
+- 남은 점: 삭제 후 남은 접근 토큰(최대 15분)으로 쓰기 요청을 보내면 외래 키 오류로 일반 `500`이 된다(데이터는 생기지 않음). 앱 연결·실기기·운영 적용은 S-03 이후다.
+- 변경 파일: `backend/src/main/java/com/clothic/backend/auth/`(AccountStore, AuthService, 신규 AccountController), 테스트 `AccountDeletionApiTest`·`AccountDeletionUnavailableTest`·`AccountDeletionFailureTest`, `backend/src/test/resources/db/owned/99-grants.sql`, `backend/README.md`, `plan.md`, `LOG.md`. 앱 코드 변경 없음.
+
 ## 2026-12-01 — F-17 본인 알림 삭제 서버 전환 (#244)
 
 - 기준 main `d017d2e`와 `feat/244-notifications-delete` 원격 ref의 동일 SHA를 편집 전에 확인했다.

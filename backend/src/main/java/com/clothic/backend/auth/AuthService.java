@@ -89,6 +89,15 @@ public class AuthService {
                 accessTokens.issue(userId), accessTokens.expiresInSeconds(), next);
     }
 
+    /** 본인 계정과 모든 데이터를 지운다. 없는 계정이면 false. 이미 발급된 접근 토큰은 만료 시각까지 남는다. */
+    @Transactional
+    public boolean deleteAccount(UUID userId) {
+        int deleted = accounts.delete(userId);
+        // 기본 키 조건이므로 2행 이상은 불가능하다. 발생하면 되돌린다.
+        if (deleted > 1) throw new IllegalStateException("unexpected delete count");
+        return deleted == 1;
+    }
+
     public void logout(String refreshToken) {
         refreshTokens.revoke(sha256(refreshToken));
     }
