@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import type { Feather } from '@expo/vector-icons'
 import type { Database } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
+import { getAccessSession } from '../lib/authSession'
 import {
   deleteNotificationFromApi,
   fetchOwnedNotificationsFromApi,
@@ -97,9 +98,9 @@ async function writeRead(id: string | null): Promise<{ error: { message: string 
   try {
     const baseUrl = getNotificationsApiBaseUrl()
     if (baseUrl) {
-      const { data, error } = await supabase.auth.getSession()
-      if (error || !data.session?.access_token) return { error: { message: '로그인이 필요해요.' } }
-      const options = { baseUrl, accessToken: data.session.access_token }
+      const access = await getAccessSession(supabase)
+      if (!access) return { error: { message: '로그인이 필요해요.' } }
+      const options = { baseUrl, accessToken: access.accessToken }
       const result =
         id === null
           ? await markAllNotificationsReadFromApi(options)
@@ -119,11 +120,11 @@ async function deleteNotification(id: string): Promise<{ error: { message: strin
   try {
     const baseUrl = getNotificationsApiBaseUrl()
     if (baseUrl) {
-      const { data, error } = await supabase.auth.getSession()
-      if (error || !data.session?.access_token) return { error: { message: '로그인이 필요해요.' } }
+      const access = await getAccessSession(supabase)
+      if (!access) return { error: { message: '로그인이 필요해요.' } }
       const result = await deleteNotificationFromApi({
         baseUrl,
-        accessToken: data.session.access_token,
+        accessToken: access.accessToken,
         notificationId: id,
       })
       return { error: result.error === null ? null : { message: result.error } }
@@ -167,22 +168,22 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       // 서버 주소 설정 시 토큰 사용자의 알림만 조회한다. 미설정 시 기존 RLS 조회를 유지한다.
       const baseUrl = getNotificationsApiBaseUrl()
       if (baseUrl) {
-        const { data, error } = await supabase.auth.getSession()
+        const access = await getAccessSession(supabase)
         if (isStale()) return
-        if (error || !data.session?.access_token) {
+        if (!access) {
           set({ loading: false, error: '로그인이 필요해요.' })
           return
         }
         const result = await fetchOwnedNotificationsFromApi({
           baseUrl,
-          accessToken: data.session.access_token,
+          accessToken: access.accessToken,
         })
         if (isStale()) return
         if (result.error !== null) {
           set({ loading: false, error: result.error })
           return
         }
-        const userId = data.session.user.id
+        const userId = access.userId
         rows = result.rows.map((row) => ({
           id: row.id,
           user_id: userId,

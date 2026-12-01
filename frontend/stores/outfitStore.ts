@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from '../lib/supabase'
+import { getAccessSession } from '../lib/authSession'
 import type { Database } from '../lib/database.types'
 import {
   deleteOwnedOutfitFromApi,
@@ -153,15 +154,15 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
     try {
       const baseUrl = getOutfitsApiBaseUrl()
       if (baseUrl) {
-        const { data, error } = await supabase.auth.getSession()
+        const access = await getAccessSession(supabase)
         if (isStale()) return
-        if (error || !data.session?.access_token) {
+        if (!access) {
           set({ loading: false, error: '로그인이 필요해요.' })
           return
         }
         const result = await fetchOwnedOutfitsFromApi({
           baseUrl,
-          accessToken: data.session.access_token,
+          accessToken: access.accessToken,
         })
         if (isStale()) return
         if (result.error !== null) {
@@ -228,14 +229,14 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
     try {
       const baseUrl = getOutfitsApiBaseUrl()
       if (baseUrl) {
-        const { data, error } = await supabase.auth.getSession()
+        const access = await getAccessSession(supabase)
         if (generation !== storeGeneration) return { error: null, found: false }
-        if (error || !data.session?.access_token) {
+        if (!access) {
           return { error: '로그인이 필요해요.', found: false }
         }
         const result = await fetchOwnedOutfitFromApi({
           baseUrl,
-          accessToken: data.session.access_token,
+          accessToken: access.accessToken,
           outfitId: id,
         })
         mappedOutfit = result.outfit
@@ -289,13 +290,13 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
         const requestKey = input.requestId.toLowerCase()
         if (deletedOutfitIds.has(requestKey) || blockedOutfitIds.has(requestKey))
           return { error: '이미 삭제한 코디예요. 저장 화면을 다시 열어주세요.' }
-        const { data, error } = await supabase.auth.getSession()
+        const access = await getAccessSession(supabase)
         if (generation !== storeGeneration)
           return { error: '계정이 변경되어 저장 결과를 반영하지 않았어요.' }
-        if (error || !data.session?.access_token) return { error: '로그인이 필요해요.' }
+        if (!access) return { error: '로그인이 필요해요.' }
         const result = await saveOwnedOutfitToApi({
           baseUrl,
-          accessToken: data.session.access_token,
+          accessToken: access.accessToken,
           input,
         })
         if (generation !== storeGeneration)
@@ -369,12 +370,12 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
       try {
         const baseUrl = getOutfitsApiBaseUrl()
         if (baseUrl) {
-          const { data, error } = await supabase.auth.getSession()
+          const access = await getAccessSession(supabase)
           if (generation !== storeGeneration) return null
-          if (error || !data.session?.access_token) return '로그인이 필요해요.'
+          if (!access) return '로그인이 필요해요.'
           const result = await updateOwnedOutfitDiaryFromApi({
             baseUrl,
-            accessToken: data.session.access_token,
+            accessToken: access.accessToken,
             outfitId: id,
             patch,
           })
@@ -434,12 +435,12 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
         // 서버 주소 설정 시 토큰 사용자의 즐겨찾기만 바꾼다. 미설정 시 기존 RLS 쓰기를 유지한다.
         const baseUrl = getOutfitsApiBaseUrl()
         if (baseUrl) {
-          const { data, error } = await supabase.auth.getSession()
+          const access = await getAccessSession(supabase)
           if (generation !== storeGeneration) return null
-          if (error || !data.session?.access_token) return '로그인이 필요해요.'
+          if (!access) return '로그인이 필요해요.'
           const result = await updateOwnedOutfitFavoriteFromApi({
             baseUrl,
-            accessToken: data.session.access_token,
+            accessToken: access.accessToken,
             outfitId: id,
             isFavorite: next,
           })
@@ -501,16 +502,16 @@ export const useOutfitStore = create<OutfitState>((set, get) => ({
       // 서버 주소 설정 시 토큰 사용자의 기록만 삭제한다. 미설정 시 기존 RLS 삭제를 유지한다.
       const baseUrl = getOutfitsApiBaseUrl()
       if (baseUrl) {
-        const { data, error } = await supabase.auth.getSession()
+        const access = await getAccessSession(supabase)
         if (generation !== storeGeneration) {
           errorMessage = null
-        } else if (error || !data.session?.access_token) {
+        } else if (!access) {
           errorMessage = '로그인이 필요해요.'
         } else {
           errorMessage = (
             await deleteOwnedOutfitFromApi({
               baseUrl,
-              accessToken: data.session.access_token,
+              accessToken: access.accessToken,
               outfitId: id,
             })
           ).error

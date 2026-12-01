@@ -1,5 +1,17 @@
 # LOG
 
+## 2026-12-01 — S-03 앱 이메일 로그인 서버 인증 전환 (#248)
+
+- 사용자 승인 설계: `EXPO_PUBLIC_AUTH_MODE=server`일 때만 서버 로그인(기본은 Supabase 그대로), 세션은 expo-secure-store(웹은 메모리), store들은 공통 토큰 조회 사용, 서버 모드에서 카카오·Apple·비밀번호 재설정 숨김, 서버 주소가 없으면 설정 오류 안내.
+- 기준 main `396b4b0`과 `feat/248-app-server-auth` 원격 ref의 동일 SHA를 편집 전에 확인했다. 작업 중 발견한 CORS DELETE 결함은 별도 B-03(#249, PR #250)으로 먼저 병합한 뒤 이 브랜치를 main `be4255d`로 앞당겼다.
+- 구현: `lib/serverAuth.ts`(가입·로그인·갱신·로그아웃·계정 삭제, 세션 저장 순서 보장, 만료 60초 전 단일 갱신, 갱신 401이면 로그아웃·연결 실패면 유지, 로그아웃/다른 로그인 뒤 늦은 갱신 무시), `lib/authSession.ts`(모드별 현재 접근 토큰, 네이티브 모듈 없음), `lib/serverSessionStorage.ts`(secure-store/웹 메모리). `authStore`는 서버 모드에서 위 모듈을 쓰고, 세션이 다른 사용자로 바뀌거나 끝나면 사용자별 store를 비운다. 옷·코디·알림·설정 store의 `supabase.auth.getSession()` 13곳을 `getAccessSession`으로 바꿨다. 로그인 화면은 서버 모드에서 비밀번호 찾기·카카오·Apple을 숨긴다. 화면이 쓰는 로그인 정보 형식을 앱 자체 타입(`AuthSession`·`AuthUser`)으로 바꿨다(Supabase 세션도 그대로 맞음).
+- 검사 고정 장치 변경: authStore를 불러오는 테스트 2개와 실연동 스크립트 2개에 기기 저장소 대체 한 줄을 넣었고(Supabase 모드에서는 쓰지 않음), `outfitDiaryFreshness` 테스트의 가짜 세션에 실제 세션처럼 사용자 ID를 넣었다. 검사 내용은 바꾸지 않았고 변경 후 기존 138개가 그대로 통과했다.
+- 검증: 신규 `tests/serverAuth.test.mjs` 14개·`tests/authStoreServer.test.mjs` 10개 통과. 평가 유효성: 갱신 경합 방지 제거(2개 실패), 단일 갱신 제거(1개 실패), 계정 전환 시 데이터 비우기 제거(2개 실패)를 확인한 뒤 복구. typecheck·lint·avatar·핵심 162개·흐름·하네스 6개, prettier 통과. 웹 export가 두 모드 모두 성공했고, 서버 모드 값이 번들에 들어가려면 캐시를 비워야 함(`--clear`)을 확인해 `.env.example`에 적었다.
+- 실제 확인: 로컬에 임시 PostgreSQL 17(테스트용 내장 바이너리)을 띄우고 서버를 자체 스키마·자체 인증으로 실행(Flyway V1·V2 적용), 서버 모드 웹 번들을 로컬 정적 서버로 열어 Playwright로 16개 항목 통과: 온보딩 뒤 로그인 화면, 미지원 버튼 숨김, 가입 즉시 홈, 메뉴·프로필의 서버 계정 이메일, 로그아웃, 틀린 비밀번호 안내, 재로그인, B 가입·A 복귀(계정 전환), 웹 새로고침 뒤 로그인 화면(메모리 세션), 계정 삭제 뒤 로그인 화면·삭제 계정 로그인 불가·다른 계정 유지. 데이터 API(items·outfits·notifications)는 서버 토큰으로 200. 접근 토큰 65초로 다시 띄운 서버에서 화면 이동 시 갱신 1회 후 알림 조회 200을 확인했다. 확인 후 서버·DB·임시 파일을 정리했다. 서버는 로컬 확인용으로 DB 관리자 계정으로 실행했다(운영 역할 분리는 S-07).
+- 리뷰에서 수정한 문제: 계정 전환 테스트의 늦은 목록 응답이 형식 오류여서 차단 여부와 무관하게 통과하던 것을 올바른 코디로 바꿨고, "사용 중 갱신 거절" 테스트가 실제로는 복원 시점을 검사하던 것을 사용 중 시점으로 고쳤다.
+- 남은 점: 기기 secure-store 복원·실기기 흐름 미확인(R-04). 로그아웃 시 서버 폐기 요청이 실패하면 그 갱신 토큰은 만료까지 서버에 남는다(기기에는 없음). Supabase 환경변수는 S-08 전까지 서버 모드에서도 필요하다.
+- 변경 파일: `frontend/lib/authSession.ts`·`serverAuth.ts`·`serverSessionStorage.ts`(신규), `frontend/stores/authStore.ts`·`itemStore.ts`·`outfitStore.ts`·`notificationStore.ts`·`notificationPrefsStore.ts`, `frontend/app/login.tsx`, `frontend/types/env.d.ts`, `frontend/.env.example`, 테스트 `serverAuth.test.mjs`·`authStoreServer.test.mjs`(신규)·`itemStore.test.mjs`·`outfitStore.test.mjs`·`outfitDiaryFreshness.test.mjs`, `frontend/scripts/verify-live-items.mjs`·`verify-live-outfits.mjs`, `backend/README.md`, `plan.md`, `LOG.md`.
+
 ## 2026-12-01 — B-03 웹 DELETE 요청 CORS 허용 (#249)
 
 - S-03(#248) 실제 웹 확인을 준비하며 서버 CORS 설정을 대조하다, 허용 메서드가 GET·POST·PATCH뿐이라 웹에서 F-12·F-17·F-18의 DELETE 사전 요청이 막히는 것을 발견했다. 기존 테스트는 GET·POST 사전 요청만 확인했다. 기기 앱은 CORS를 쓰지 않아 영향이 없다.

@@ -75,6 +75,8 @@ function createStores(client) {
     'expo-apple-authentication': {},
     'expo-crypto': {},
     '../lib/onboarding': { isOnboardingDone: async () => true },
+    // 기기 저장소(네이티브)는 Supabase 모드에서 쓰지 않는다.
+    '../lib/serverSessionStorage': { serverSessionStorage: {} },
     './itemStore': { useItemStore: emptyStore },
     './outfitStore': { useOutfitStore: outfits.useOutfitStore },
     './notificationStore': { useNotificationStore: emptyStore },

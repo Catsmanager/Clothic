@@ -127,6 +127,8 @@ function setup(t, { fetchImpl, getSession, read, detailRead, mutate } = {}) {
     'expo-apple-authentication': {},
     'expo-crypto': {},
     '../lib/onboarding': { isOnboardingDone: async () => true },
+    // 기기 저장소(네이티브)는 Supabase 모드에서 쓰지 않는다.
+    '../lib/serverSessionStorage': { serverSessionStorage: {} },
     './itemStore': { useItemStore: empty },
     './outfitStore': { useOutfitStore: store },
     './notificationStore': { useNotificationStore: empty },
