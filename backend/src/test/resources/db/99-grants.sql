@@ -10,3 +10,5 @@ grant insert on public.outfits to clothic_backend;
 grant update (mood, memo, is_favorite) on public.outfits to clothic_backend;
 -- F-12: 본인 코디 삭제
 grant delete on public.outfits to clothic_backend;
+-- F-15: 본인 알림 조회
+grant select on public.notifications to clothic_backend;

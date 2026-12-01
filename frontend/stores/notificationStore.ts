@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import type { Feather } from '@expo/vector-icons'
 import type { Database } from '../lib/database.types'
 import { supabase } from '../lib/supabase'
+import { fetchOwnedNotificationsFromApi, getNotificationsApiBaseUrl } from '../lib/notificationsApi'
 import { NOTIFICATION_TYPE_ICONS, type NotificationType } from '../constants/notifications'
 
 type NotificationRow = Database['public']['Tables']['notifications']['Row']
@@ -110,20 +111,59 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const generation = storeGeneration
     const requestSequence = (fetchSequence += 1)
     set({ loading: true, error: null })
-    const { data, error } = await supabase
-      .from('notifications')
-      .select('*')
-      .order('created_at', { ascending: false })
-
-    if (error) {
-      if (generation !== storeGeneration || requestSequence !== fetchSequence) return
-      set({ loading: false, error: error.message })
+    const isStale = () => generation !== storeGeneration || requestSequence !== fetchSequence
+    let rows: NotificationRow[]
+    try {
+      // 서버 주소 설정 시 토큰 사용자의 알림만 조회한다. 미설정 시 기존 RLS 조회를 유지한다.
+      const baseUrl = getNotificationsApiBaseUrl()
+      if (baseUrl) {
+        const { data, error } = await supabase.auth.getSession()
+        if (isStale()) return
+        if (error || !data.session?.access_token) {
+          set({ loading: false, error: '로그인이 필요해요.' })
+          return
+        }
+        const result = await fetchOwnedNotificationsFromApi({
+          baseUrl,
+          accessToken: data.session.access_token,
+        })
+        if (isStale()) return
+        if (result.error !== null) {
+          set({ loading: false, error: result.error })
+          return
+        }
+        const userId = data.session.user.id
+        rows = result.rows.map((row) => ({
+          id: row.id,
+          user_id: userId,
+          type: row.type,
+          icon: row.icon ?? '',
+          title: row.title,
+          body: row.body,
+          read: row.read,
+          created_at: row.createdAt,
+        }))
+      } else {
+        const { data, error } = await supabase
+          .from('notifications')
+          .select('*')
+          .order('created_at', { ascending: false })
+        if (isStale()) return
+        if (error) {
+          set({ loading: false, error: error.message })
+          return
+        }
+        rows = data ?? []
+      }
+    } catch {
+      if (isStale()) return
+      set({ loading: false, error: '알림을 불러오지 못했어요. 다시 시도해주세요.' })
       return
     }
 
-    if (generation !== storeGeneration || requestSequence !== fetchSequence) return
+    if (isStale()) return
     set({
-      notifications: (data ?? [])
+      notifications: rows
         .map(mapRow)
         .filter((item): item is AppNotificationRecord => item != null)
         .filter((item) => !blockedNotificationIds.has(item.id))

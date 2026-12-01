@@ -162,6 +162,7 @@ grant select, insert on public.items to clothic_backend_prod;
 grant select on public.profiles to clothic_backend_prod;
 grant select, insert, delete on public.outfits to clothic_backend_prod;
 grant update (mood, memo, is_favorite) on public.outfits to clothic_backend_prod;
+grant select on public.notifications to clothic_backend_prod;
 ```
 
 실행 후 확인할 조회:

@@ -271,6 +271,17 @@ Authorization: Bearer <Supabase 사용자 접근 토큰>
 - 테스트 DB에도 같은 트리거가 적용돼 `auth.users` 삽입만으로 프로필이 생기는지 함께 확인했다. 백엔드 역할에는 `profiles`의 `select, update`가 필요하다.
 - F-14: 서버 주소를 설정한 앱의 알림 설정 화면(`notificationPrefsStore`)이 세션 토큰으로 이 두 경로를 사용한다. 주소가 비어 있으면 기존 직접 조회·수정을 유지한다. 응답의 `id`가 세션 사용자와 다르거나 형식이 틀리면 반영하지 않는다. 변경은 바꾼 설정 한 필드만 보내고, 실패하거나 응답 값이 요청과 다르면 마지막으로 확인된 값으로 되돌린다. 조회 실패 시 화면 값은 바뀌지 않으며 별도 오류 표시는 없다(기존 동작과 같음).
 
+## 본인 알림 목록 API (F-15)
+
+```http
+GET /api/notifications
+Authorization: Bearer <사용자 접근 토큰>
+```
+
+토큰 사용자의 `notifications`만 `created_at DESC, id ASC`로 반환한다. 응답 필드는 `id`, `type`, `icon`, `title`, `body`, `read`, `createdAt`이며 사용자 ID는 넣지 않는다. 없으면 `[]`. 알 수 없는 `type`·빈 아이콘은 서버가 바꾸지 않고 앱이 기존 규칙(제외·타입 기본 아이콘)으로 처리한다. 토큰 누락·변조·비UUID 주체 `401`, 사용자 지정 쿼리 `400`, DB 실패는 접속 정보 없는 `500`이다. 서버 역할에는 `notifications`의 `select`가 필요하다.
+
+서버 주소를 설정한 앱의 `fetchNotifications`는 세션 토큰과 이 경로를 사용하고, 주소가 비어 있으면 기존 직접 조회를 유지한다. 형식이 틀린 행이 하나라도 있으면 응답 전체를 오류로 처리한다. 실패 시 기존 목록을 유지하고 오류 상태로 알림 화면의 재시도 버튼을 보여주며, 늦은 응답과 계정 전환 뒤 이전 사용자 응답은 반영하지 않는다.
+
 ## 요청이 지나가는 코드
 
 1. [ClothicBackendApplication.java](src/main/java/com/clothic/backend/ClothicBackendApplication.java)가 Spring Boot와 내장 웹 서버를 실행한다.
