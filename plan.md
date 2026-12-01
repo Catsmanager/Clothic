@@ -56,7 +56,7 @@
 - [x] **F-15 알림 목록 조회** — 본인 알림만 읽고 정렬·빈 결과·조회 실패를 구분한다. 선행: F-02. 로컬 서버(두 스키마)·앱 store 검사로 확인했다. 실제 화면·실연동은 하지 않았다. 추적: [#240](https://github.com/Catsmanager/Clothic/issues/240).
 - [x] **F-16 알림 읽음 처리** — 개별·전체 읽음 처리가 본인 알림에만 적용되며 실패 시 상태가 복원된다. 선행: F-15. 로컬 서버(두 스키마)·앱 store 검사로 확인했다. 실제 화면·실연동은 하지 않았다. 추적: [#242](https://github.com/Catsmanager/Clothic/issues/242).
 - [x] **F-17 알림 삭제** — 본인 알림만 삭제하고 목록·미읽음 상태를 갱신한다. 선행: F-15. 로컬 서버(두 스키마)·앱 store 검사로 확인했다. 실제 화면·실연동은 하지 않았다. 추적: [#244](https://github.com/Catsmanager/Clothic/issues/244).
-- [ ] **F-18 계정 삭제** — 본인 재인증·데이터 정리·세션 종료를 기존 계약과 대조한다. 격리된 테스트 계정에서 성공·실패·다른 사용자 보존을 검증한 뒤 운영 적용을 판단한다. 선행: F-06~17.
+- [x] **F-18 계정 삭제** — 본인 재인증·데이터 정리·세션 종료를 기존 계약과 대조한다. 격리된 테스트 계정에서 성공·실패·다른 사용자 보존을 검증한 뒤 운영 적용을 판단한다. 선행: F-06~17. 2026-12-01 사용자 결정: 자체 로그인(S-02)용 `DELETE /api/account`로 만들고 재인증은 기존처럼 유효한 접근 토큰으로 대신한다. 운영 적용 판단: Supabase 로그인 동안은 기존 `delete-account` 함수를 유지하고, 앱 연결은 S-03에서 한다. 추적: [#246](https://github.com/Catsmanager/Clothic/issues/246).
 
 ## Supabase 독립 전환
 
@@ -64,7 +64,7 @@
 
 - [x] **S-01 서버 소유 DB 스키마** — 사용자·프로필·아이템·코디·알림 테이블을 Supabase의 `auth.users`·`auth.uid()`·RLS에 의존하지 않는 스키마로 정의하고 Flyway 이력(`backend/src/main/resources/db/migration`)으로 관리한다. 빈 PostgreSQL 적용과 서버 테스트 전체의 자체 스키마 통과를 확인했다. 기본은 비활성이며 실제 서버 DB 적용은 S-07이다. 추적: [#231](https://github.com/Catsmanager/Clothic/issues/231).
 - [x] **S-02 이메일 회원가입·로그인·토큰** — 서버가 비밀번호를 BCrypt 해시로 저장하고 접근 토큰(15분)·갱신 토큰(30일, 회전)을 발급·갱신·폐기한다. 자체 인증 설정에서는 서버가 발급한 토큰만 받는다. 잘못된 자격·만료·폐기·재사용·중복/동시 가입·사용자 격리를 서버 테스트로 확인했다. 이메일 소유 확인은 S-04, 시도 횟수 제한은 R-02에서 다룬다. 선행: S-01. 추적: [#233](https://github.com/Catsmanager/Clothic/issues/233).
-- [ ] **S-03 앱의 이메일 인증 전환** — 가입·로그인·세션 복원·토큰 갱신·로그아웃·계정 전환이 서버 인증으로 동작하고 세션은 expo-secure-store에 둔다. 만료·오프라인·서버 오류에서 로딩이 끝나고 이전 사용자 데이터가 보이지 않아야 한다. 선행: S-02.
+- [ ] **S-03 앱의 이메일 인증 전환** — 가입·로그인·세션 복원·토큰 갱신·로그아웃·계정 전환·계정 삭제(F-18의 `DELETE /api/account`)가 서버 인증으로 동작하고 세션은 expo-secure-store에 둔다. 만료·오프라인·서버 오류에서 로딩이 끝나고 이전 사용자 데이터가 보이지 않아야 한다. 선행: S-02.
 - [ ] **S-04 비밀번호 재설정·변경** — 현재 앱이 제공하는 재설정 메일과 비밀번호 변경을 서버로 옮긴다. 메일 발송 수단(외부 서비스·비용)을 먼저 결정한다. 선행: S-02.
 - [ ] **S-05 Apple 로그인** — 서버가 Apple ID 토큰을 검증해 계정을 만들거나 연결한다. 실기기에서 확인한다. 선행: S-02.
 - [ ] **S-06 Kakao 로그인** — 서버가 Kakao 인증 결과를 검증해 계정을 만들거나 연결한다. 출시 포함 여부는 기존 제품 결정 항목을 따른다. 선행: S-02.
@@ -96,6 +96,7 @@
 | P-08 | 파일 이동·참조 2곳 갱신, 로컬 문서 링크 검사 통과, `git check-ignore .vscode` 확인. 코드 변경 없음 | [PR #194](https://github.com/Catsmanager/Clothic/pull/194) 병합(bc9c347) | 해당 없음 |
 | P-09 | 규칙 문서 3개 갱신, 코드 변경 없음 | [PR #198](https://github.com/Catsmanager/Clothic/pull/198) | 해당 없음 |
 | R-02 준비 | 사용자 AWS 선택을 반영해 Lightsail 서울·1GB와 기존 Supabase 유지, 비용 경계·환경변수·HTTPS·관측·버전 복귀 검증 절차를 문서화. 코드 변경 없음. 실제 계정 접속·배포·복귀는 미검증이므로 미완료 유지 | 이슈 [#223](https://github.com/Catsmanager/Clothic/issues/223) | 미배포 |
+| F-18 | 자체 로그인용 `DELETE /api/account`(사용자 결정). Java 25 `clean verify`: 전환 전 스키마 125개 중 112 통과·13 건너뜀(자체 로그인 전용 3개 포함), 자체 스키마 124 통과·1 건너뜀(신규 5개: 본인 계정·데이터 전체 삭제와 다른 사용자 보존, 로그인·갱신 실패와 같은 이메일 재가입, 토큰·사용자 지정 쿼리 거부, Supabase 설정에서 404·불변, DB 실패 500 비노출). 삭제 조건을 넓히면 2개 실패 확인 후 복구. 앱 코드 변경 없음(연결은 S-03) | 이슈 [#246](https://github.com/Catsmanager/Clothic/issues/246) | 미배포 |
 | F-17 | `DELETE /api/notifications/{id}`와 앱 removeNotification 연결. Java 25 `clean verify`: 전환 전 스키마 120개 중 110 통과·10 건너뜀, 자체 스키마 119 통과·1 건너뜀(신규 5개). 사용자 조건을 빼면 타인 알림 보존 테스트 실패 확인 후 복구. store 검사 기존 코드 13/19 → 19/19, 앱 핵심 138개·흐름·하네스 통과. 실제 화면·실연동 미실행 | 이슈 [#244](https://github.com/Catsmanager/Clothic/issues/244) | 미배포 |
 | F-16 | `POST /api/notifications/{id}/read`·`/read-all`과 앱 markRead/markAllRead 연결. Java 25 `clean verify`: 전환 전 스키마 115개 중 105 통과·10 건너뜀, 자체 스키마 114 통과·1 건너뜀(신규 5개). 사용자 조건을 빼면 2개 실패 확인 후 복구. store 검사 기존 코드 7/13 → 13/13, 앱 핵심 132개·흐름·하네스 통과. 실제 화면·실연동 미실행 | 이슈 [#242](https://github.com/Catsmanager/Clothic/issues/242) | 미배포 |
 | F-15 | `GET /api/notifications`(신규 notification 패키지)와 앱 fetchNotifications 연결(`frontend/lib/notificationsApi.ts`). Java 25 `clean verify`: 전환 전 스키마 110개 중 100 통과·10 건너뜀, 자체 스키마 109 통과·1 건너뜀(신규 5개). 사용자 조건을 빼면 3개 실패 확인 후 복구. 신규 store 검사 기존 코드 0/7 → 7/7, 앱 핵심 126개·흐름·하네스 통과. 실제 화면·실연동 미실행 | 이슈 [#240](https://github.com/Catsmanager/Clothic/issues/240) | 미배포 |

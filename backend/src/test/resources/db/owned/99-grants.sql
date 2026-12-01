@@ -16,3 +16,5 @@ grant select on public.notifications to clothic_backend;
 grant update (read) on public.notifications to clothic_backend;
 -- F-17: 본인 알림 삭제
 grant delete on public.notifications to clothic_backend;
+-- F-18: 본인 계정 삭제(연쇄 삭제는 참조 테이블 소유자 권한으로 실행된다)
+grant delete on public.users to clothic_backend;
