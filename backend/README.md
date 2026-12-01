@@ -230,6 +230,20 @@ Content-Type: application/json
 
 실연동 명령에 `--include-detail true --include-save true --include-diary true`를 지정하면 저장·조회와 부분 수정/지우기, 기존 조회 대조, 연속 수정·후속 실패 복구, 계정 전환을 검증한다. 두 임시 계정의 검사 24개·앱 핵심 96개·서버 77개 통과. 추가 상태 회귀 검사 3개는 재조회 이후 실패·늦은 상세·삭제 실패 복원을 확인했다. 실제 화면·실기기·운영 배포는 포함하지 않는다. 근거: [.autoresearch/f10-live-verification.json](../.autoresearch/f10-live-verification.json).
 
+## 본인 코디 즐겨찾기 변경 API (F-11)
+
+```http
+PATCH /api/outfits/{outfitId}/favorite
+Authorization: Bearer <사용자 접근 토큰>
+Content-Type: application/json
+
+{"isFavorite":true}
+```
+
+`isFavorite` 불리언 한 필드만 받는다. 빈 객체·null·문자열/숫자·다른 키가 섞인 요청은 `400`이다. 같은 값을 다시 보내도 `200`이다. 본인 행의 `is_favorite`만 `UPDATE ... WHERE user_id=? AND id=?`로 바꾸고 같은 트랜잭션에서 전체 `Outfit`을 반환한다. 타인/없는 기록은 동일 `404`, 무효 인증 `401`, 잘못된 ID/사용자 지정 쿼리 `400`, DB 실패는 접속 정보 없는 `500`이다. 서버 역할에는 `UPDATE (mood, memo, is_favorite)` 열 권한이 필요하다.
+
+서버 주소를 설정한 앱의 `toggleFavorite`은 세션 토큰과 이 경로를 사용하고, 주소가 비어 있으면 기존 직접 쓰기를 유지한다. 기존 낙관적 변경과 ID별 순차 큐를 유지한다. 응답의 ID·값이 요청과 다르면 실패로 처리하고, 실패하면 마지막으로 서버가 확인한 값으로 되돌린다. 실제 Supabase 개발 역할에는 이 열 권한을 추가하지 않았고 실연동 검사도 하지 않았다(자체 DB 전환 후 S-07에서 확인).
+
 ## 본인 프로필 조회·변경 API (F-13)
 
 ```http

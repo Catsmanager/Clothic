@@ -1,5 +1,16 @@
 # LOG
 
+## 2026-12-01 — F-11 본인 코디 즐겨찾기 서버 전환 (#222)
+
+- 사용자가 S-03보다 F-11을 먼저 하기로 선택했다(앱에 Supabase 직접 호출이 남아 있어 로그인만 먼저 바꾸면 해당 기능이 멈추기 때문). 기존 이슈 #222의 원격 브랜치 `feat/222-outfit-favorites`(커밋 없음, ca20f7c)를 main `898d7ea`로 앞당겨 push하고 원격 ref가 같은 SHA임을 확인한 뒤 편집했다. 사라진 임시 작업 트리 기록 4개를 `git worktree prune`으로 정리했다(디렉터리가 없는 기록만 제거).
+- 서버: `PATCH /api/outfits/{id}/favorite`(`OutfitFavoritePatch`·`OutfitFavoriteService`, `OutfitWriter.updateFavorite`). `isFavorite` 불리언 한 필드만 받고 본인 행만 바꾼 뒤 같은 트랜잭션에서 재조회한다. 테스트 DB 권한에 `is_favorite` 열 UPDATE를 추가했고 배포용 역할 SQL 초안(CICD)도 맞췄다.
+- 앱: `toggleFavorite`이 서버 주소 설정 시 세션 토큰으로 새 경로를 호출한다. 낙관적 변경·ID별 순차 큐·삭제/계정 전환 보호는 그대로이며, 응답 ID·값이 요청과 다르면 실패로 본다. 예외를 결과로 반환하게 해 기존 직접 쓰기 경로의 예외도 화면을 멈추지 않는다.
+- 검증(Java 25.0.2): `./mvnw --batch-mode clean verify` 통과. 전환 전 스키마 100개 중 90 통과·10 건너뜀, 자체 스키마 99 통과·1 건너뜀. 신규 6개: 값 변경과 다른 필드 보존·재조회, 연속 변경의 마지막 값, 타인/없는 기록 404와 불변, 입력 형식 19종 400, 토큰·ID·사용자 지정 쿼리, DB 실패 500 비노출. 평가 유효성: UPDATE의 사용자 조건만 빼면 재조회 404로 트랜잭션이 되돌려져 테스트가 통과했고(이중 보호), 트랜잭션까지 빼면 타인 기록 보존 테스트가 실패함을 확인한 뒤 복구했다.
+- 앱: store 검사 기존 코드 31/40 → 변경 후 40/40(신규 8개 + 기존 1개를 새 전송 경로에 맞춤). `npm --prefix frontend run check`의 각 단계(typecheck·lint·avatar·핵심 104개·흐름·하네스 6개)를 개별 실행해 통과했다. format 단계는 저장소 밖 도구가 만든 추적되지 않는 `.github/modernize/` 로그 파일 때문에 로컬에서 실패해, 추적 파일만 대상으로 prettier 검사를 실행해 통과를 확인했다(해당 파일은 건드리지 않음).
+- 리뷰에서 수정한 문제: 연속 입력 테스트의 대기 루프가 요청이 오지 않으면 끝나지 않아 기존 코드 비교 실행이 멈췄다. 대기 횟수 제한과 실패 메시지를 넣었다.
+- 변경 파일: `backend/src/main/java/com/clothic/backend/outfit/`(OutfitController, OutfitWriter, 신규 OutfitFavoritePatch·OutfitFavoriteService), 테스트 `OutfitFavoriteApiTest`·`OutfitFavoriteFailureTest`, `backend/src/test/resources/db/99-grants.sql`·`owned/99-grants.sql`, `backend/README.md`, `docs/operations/CICD.md`, `frontend/lib/outfitsApi.ts`, `frontend/stores/outfitStore.ts`, `frontend/tests/outfitStore.test.mjs`, `plan.md`, `LOG.md`.
+- 미확인: 실제 Supabase 개발 역할에 `is_favorite` UPDATE 권한을 추가하지 않았고 실계정 연동 검사도 하지 않았다. 실제 화면·실기기·운영 배포는 포함하지 않는다.
+
 ## 2026-11-13 — S-02 이메일 회원가입·로그인·토큰 발급 (#233)
 
 - 기준 main `d615108`과 `feat/233-email-auth` 원격 ref의 동일 SHA를 편집 전에 확인했다. 설계(이메일 인증 없이 즉시 로그인, 접근 15분·갱신 30일, HS256)는 사용자가 승인했다.

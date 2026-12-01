@@ -304,17 +304,17 @@ test('늦은 목록도 저장 직후 로컬 코디와 진행 중인 즐겨찾기
   const favorite = deferred()
   let reads = 0
   const fixture = setup(t, {
-    fetchImpl: async (_url, init) => {
+    fetchImpl: async (url, init) => {
       if (init.method === 'POST')
         return response(outfit(a, '91111111-1111-4111-8111-111111111111'), 201)
+      if (init.method === 'PATCH' && url.endsWith('/favorite')) return favorite.promise
       if (reads++ === 0) {
         started.resolve()
         return held.promise
       }
       return response([outfit(a)])
     },
-    mutate: async (kind) =>
-      kind === 'update' ? favorite.promise : { data: toRow(outfit(a, 'new')), error: null },
+    mutate: async () => assert.fail('서버 설정 시 직접 쓰기 우회 없음'),
   })
   const pending = fixture.store.getState().fetchOutfits()
   await started.promise
@@ -339,8 +339,8 @@ test('늦은 목록도 저장 직후 로컬 코디와 진행 중인 즐겨찾기
     fixture.store.getState().outfits.find((value) => value.id === `outfit-${a}`).isFavorite,
     true
   )
-  favorite.resolve({ error: null })
-  await toggle
+  favorite.resolve(response({ ...outfit(a), isFavorite: true }))
+  assert.equal((await toggle).error, null)
 })
 
 test('삭제 대기 중 재조회는 삭제 코디를 부활시키지 않고 실패 시 복원한다', async (t) => {
@@ -929,6 +929,227 @@ test(
     assert.ok((await fixture.store.getState().updateDiary('detail', { memo: null })).error)
     process.env.EXPO_PUBLIC_CLOTHIC_API_URL = 'http://server.test'
     assert.ok((await fixture.store.getState().updateDiary('detail', { memo: null })).error)
+    assert.equal(calls, 0)
+  }
+)
+
+// F-11: 즐겨찾기 서버 전환
+test(
+  '즐겨찾기는 본인 즐겨찾기 경로로 PATCH하고 다른 필드는 보존한다',
+  { timeout: 1000 },
+  async (t) => {
+    const value = outfit(a, 'detail')
+    let calls = 0
+    const fixture = setup(t, {
+      fetchImpl: async (url, init) => {
+        calls++
+        assert.equal(url, 'http://server.test/api/outfits/detail/favorite')
+        assert.equal(init.method, 'PATCH')
+        assert.equal(init.headers.Authorization, `Bearer token-${a}`)
+        assert.equal(init.headers['Content-Type'], 'application/json')
+        assert.deepEqual(JSON.parse(init.body), { isFavorite: true })
+        return response({ ...value, isFavorite: true, memo: '서버 메모' })
+      },
+      mutate: async () => assert.fail('서버 설정 시 직접 쓰기 우회 없음'),
+    })
+    fixture.store.setState({ outfits: [value] })
+    assert.equal((await fixture.store.getState().toggleFavorite('detail', true)).error, null)
+    assert.deepEqual(fixture.store.getState().outfits, [{ ...value, isFavorite: true }])
+    assert.equal(calls, 1)
+  }
+)
+
+test('빠른 연속 입력은 순서대로 전송하고 마지막 값이 남는다', { timeout: 1000 }, async (t) => {
+  const value = outfit(a, 'detail')
+  const sent = []
+  const holds = []
+  const fixture = setup(t, {
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body)
+      sent.push(body.isFavorite)
+      const hold = deferred()
+      holds.push({ hold, body })
+      return hold.promise
+    },
+    mutate: async () => assert.fail('직접 쓰기 없음'),
+  })
+  fixture.store.setState({ outfits: [value] })
+  const first = fixture.store.getState().toggleFavorite('detail', true)
+  const second = fixture.store.getState().toggleFavorite('detail', false)
+  const third = fixture.store.getState().toggleFavorite('detail', true)
+  assert.equal(fixture.store.getState().outfits[0].isFavorite, true)
+  for (let index = 0; index < 3; index++) {
+    for (let tick = 0; holds.length <= index && tick < 50; tick++) {
+      await new Promise((done) => setTimeout(done, 0))
+    }
+    assert.ok(holds.length > index, `${index + 1}번째 요청이 전송되지 않았다`)
+    // 앞선 요청이 끝나기 전에는 다음 요청을 보내지 않는다.
+    assert.equal(holds.length, index + 1)
+    const { hold, body } = holds[index]
+    hold.resolve(response({ ...value, isFavorite: body.isFavorite }))
+  }
+  const results = await Promise.all([first, second, third])
+  assert.deepEqual(sent, [true, false, true])
+  assert.deepEqual(
+    results.map((result) => result.error),
+    [null, null, null]
+  )
+  assert.equal(fixture.store.getState().outfits[0].isFavorite, true)
+})
+
+test(
+  '앞선 요청 성공 뒤 마지막 요청이 실패하면 마지막으로 확인된 값으로 복원한다',
+  { timeout: 1000 },
+  async (t) => {
+    const value = outfit(a, 'detail')
+    let count = 0
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body)
+        if (count++ === 0) return response({ ...value, isFavorite: body.isFavorite })
+        return response({}, 500)
+      },
+      mutate: async () => assert.fail('직접 쓰기 없음'),
+    })
+    fixture.store.setState({ outfits: [value] })
+    const first = fixture.store.getState().toggleFavorite('detail', true)
+    const second = fixture.store.getState().toggleFavorite('detail', false)
+    assert.equal((await first).error, null)
+    assert.ok((await second).error)
+    assert.equal(fixture.store.getState().outfits[0].isFavorite, true)
+  }
+)
+
+test(
+  '실패·연결 오류·없는 기록·형식 오류는 원래 값으로 복원하고 재시도할 수 있다',
+  { timeout: 1000 },
+  async (t) => {
+    const value = outfit(a, 'detail')
+    let next
+    const fixture = setup(t, {
+      fetchImpl: async () => {
+        if (next instanceof Error) throw next
+        return next
+      },
+      mutate: async () => assert.fail('직접 쓰기 없음'),
+    })
+    fixture.store.setState({ outfits: [value] })
+    for (next of [
+      response({}, 500),
+      new Error('offline'),
+      response({}, 404),
+      response({}, 401),
+      response({ ...value, isFavorite: false }),
+      response({ ...outfit(a, 'other'), isFavorite: true }),
+      response([{ ...value, isFavorite: true }]),
+    ]) {
+      const result = await fixture.store.getState().toggleFavorite('detail', true)
+      assert.ok(result.error)
+      assert.deepEqual(fixture.store.getState().outfits, [value])
+    }
+    next = response({ ...value, isFavorite: true })
+    assert.equal((await fixture.store.getState().toggleFavorite('detail', true)).error, null)
+    assert.equal(fixture.store.getState().outfits[0].isFavorite, true)
+  }
+)
+
+test('세션이 없으면 전송하지 않고 원래 값으로 복원한다', { timeout: 1000 }, async (t) => {
+  let calls = 0
+  const value = outfit(a, 'detail')
+  const fixture = setup(t, {
+    getSession: async () => ({ data: { session: null } }),
+    fetchImpl: async () => {
+      calls++
+      return response({ ...value, isFavorite: true })
+    },
+    mutate: async () => assert.fail('직접 쓰기 없음'),
+  })
+  fixture.store.setState({ outfits: [value] })
+  assert.ok((await fixture.store.getState().toggleFavorite('detail', true)).error)
+  assert.equal(calls, 0)
+  assert.deepEqual(fixture.store.getState().outfits, [value])
+})
+
+test(
+  '변경 대기 중 재조회는 진행 중 값을 유지하고 완료 뒤 재조회는 서버 값을 따른다',
+  { timeout: 1000 },
+  async (t) => {
+    const value = outfit(a, 'detail')
+    const held = deferred()
+    let serverFavorite = false
+    const fixture = setup(t, {
+      fetchImpl: async (url, init) => {
+        if (init.method === 'PATCH') return held.promise
+        return response([{ ...value, isFavorite: serverFavorite }])
+      },
+      mutate: async () => assert.fail('직접 쓰기 없음'),
+    })
+    fixture.store.setState({ outfits: [value] })
+    const toggle = fixture.store.getState().toggleFavorite('detail', true)
+    await fixture.store.getState().fetchOutfits()
+    assert.equal(fixture.store.getState().outfits[0].isFavorite, true)
+    serverFavorite = true
+    held.resolve(response({ ...value, isFavorite: true }))
+    assert.equal((await toggle).error, null)
+    await fixture.store.getState().fetchOutfits()
+    assert.deepEqual(fixture.store.getState().outfits, [{ ...value, isFavorite: true }])
+  }
+)
+
+test(
+  '계정 전환 뒤 이전 사용자의 늦은 즐겨찾기 응답은 새 목록에 반영되지 않는다',
+  { timeout: 1000 },
+  async (t) => {
+    const held = deferred()
+    const started = deferred()
+    const fixture = setup(t, {
+      fetchImpl: async (_url, init) => {
+        if (init.method === 'PATCH') {
+          started.resolve()
+          return held.promise
+        }
+        return response([outfit(b, 'detail')])
+      },
+      mutate: async () => assert.fail('직접 쓰기 없음'),
+    })
+    await fixture.auth.getState().initialize()
+    fixture.store.setState({ outfits: [outfit(a, 'detail')] })
+    const toggle = fixture.store.getState().toggleFavorite('detail', true)
+    await started.promise
+    fixture.changeSession(session(b))
+    await fixture.store.getState().fetchOutfits()
+    held.resolve(response({ ...outfit(a, 'detail'), isFavorite: true }))
+    await toggle
+    assert.deepEqual(fixture.store.getState().outfits, [outfit(b, 'detail')])
+  }
+)
+
+test(
+  '서버 주소가 없으면 기존 직접 쓰기를 유지하고 예외도 결과로 반환한다',
+  { timeout: 1000 },
+  async (t) => {
+    let calls = 0
+    let fail = true
+    const value = outfit(a, 'detail')
+    const fixture = setup(t, {
+      fetchImpl: async () => {
+        calls++
+        return response({})
+      },
+      mutate: async (kind, patch) => {
+        assert.equal(kind, 'update')
+        assert.deepEqual(patch, { is_favorite: true })
+        if (fail) throw new Error('legacy unavailable')
+        return { error: null }
+      },
+    })
+    delete process.env.EXPO_PUBLIC_CLOTHIC_API_URL
+    fixture.store.setState({ outfits: [value] })
+    assert.ok((await fixture.store.getState().toggleFavorite('detail', true)).error)
+    assert.deepEqual(fixture.store.getState().outfits, [value])
+    fail = false
+    assert.equal((await fixture.store.getState().toggleFavorite('detail', true)).error, null)
+    assert.equal(fixture.store.getState().outfits[0].isFavorite, true)
     assert.equal(calls, 0)
   }
 )

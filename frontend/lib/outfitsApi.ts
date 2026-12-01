@@ -59,6 +59,8 @@ interface OutfitsApiOptions {
   timeoutMs?: number
 }
 
+type FavoritePatch = { isFavorite: boolean }
+
 type JsonResult =
   | { payload: unknown; error: null; notFound: false }
   | { payload: null; error: null; notFound: true }
@@ -72,30 +74,36 @@ async function requestOutfitJson({
   outfitId,
   method = 'GET',
   body,
+  favorite = false,
 }: OutfitsApiOptions & {
   outfitId?: string
   method?: 'GET' | 'POST' | 'PATCH'
-  body?: NewOutfit | DiaryPatch
+  body?: NewOutfit | DiaryPatch | FavoritePatch
+  // true면 /api/outfits/{id}/favorite 즐겨찾기 전용 경로를 사용한다.
+  favorite?: boolean
 }): Promise<JsonResult> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
-  const label =
-    method === 'POST'
+  const label = favorite
+    ? '즐겨찾기 변경'
+    : method === 'POST'
       ? '코디 저장'
       : method === 'PATCH'
         ? '코디 수정'
         : outfitId === undefined
           ? '코디 목록'
           : '코디'
-  const failureText =
-    method === 'POST'
+  const failureText = favorite
+    ? '즐겨찾기를 바꾸지 못했어요.'
+    : method === 'POST'
       ? '코디를 저장하지 못했어요.'
       : method === 'PATCH'
         ? '코디를 수정하지 못했어요.'
         : `${outfitId === undefined ? '코디 목록을' : '코디를'} 불러오지 못했어요.`
   try {
     const path =
-      outfitId === undefined ? '/api/outfits' : `/api/outfits/${encodeURIComponent(outfitId)}`
+      (outfitId === undefined ? '/api/outfits' : `/api/outfits/${encodeURIComponent(outfitId)}`) +
+      (favorite ? '/favorite' : '')
     const response = await fetchImpl(`${baseUrl}${path}`, {
       method,
       headers: {
@@ -204,6 +212,27 @@ export async function updateOwnedOutfitDiaryFromApi(
   const outfit = parseOutfitsResponse([result.payload])?.[0]
   if (!outfit || outfit.id.toLowerCase() !== options.outfitId.toLowerCase()) {
     return { outfit: null, error: '수정 결과 형식이 올바르지 않아요.' }
+  }
+  return { outfit, error: null }
+}
+
+export async function updateOwnedOutfitFavoriteFromApi(
+  options: OutfitsApiOptions & { outfitId: string; isFavorite: boolean }
+): Promise<{ outfit: Outfit | null; error: string | null }> {
+  const result = await requestOutfitJson({
+    ...options,
+    method: 'PATCH',
+    favorite: true,
+    body: { isFavorite: options.isFavorite },
+  })
+  if (result.error !== null) return { outfit: null, error: result.error }
+  const outfit = parseOutfitsResponse([result.payload])?.[0]
+  if (
+    !outfit ||
+    outfit.id.toLowerCase() !== options.outfitId.toLowerCase() ||
+    outfit.isFavorite !== options.isFavorite
+  ) {
+    return { outfit: null, error: '즐겨찾기 변경 결과 형식이 올바르지 않아요.' }
   }
   return { outfit, error: null }
 }
