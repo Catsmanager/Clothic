@@ -1,5 +1,15 @@
 # LOG
 
+## 2026-12-01 — F-16 본인 알림 읽음 처리 서버 전환 (#242)
+
+- 기준 main `b235d16`과 `feat/242-notifications-read` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 서버: `POST /api/notifications/{id}/read`(본인 알림만, 이미 읽음도 204, 타인/없는 알림 404)와 `POST /api/notifications/read-all`(본인의 읽지 않은 알림만). `NotificationWriter` 신규, `NotificationService`·`NotificationController` 확장. 테스트 DB 권한과 배포용 역할 SQL 초안에 `update (read)`를 추가했다.
+- 앱: `notificationsApi`에 두 호출을 추가하고 `notificationStore`의 읽음 쓰기를 `writeRead`로 모아 서버 주소 설정 시 새 경로, 미설정 시 기존 직접 쓰기를 쓰게 했다. 기존 낙관적 변경·확인 값 복원·대기 중 재조회 보호는 그대로이며, 예외로 화면 상태가 멈추던 경로도 오류로 되돌린다.
+- 검증(Java 25.0.2): `./mvnw --batch-mode clean verify` 통과. 전환 전 스키마 115개 중 105 통과·10 건너뜀, 자체 스키마 114 통과·1 건너뜀. 신규 5개: 개별 읽음·반복·목록 반영, 타인/없는 알림 404와 불변, 전체 읽음의 사용자 격리, 토큰·ID·사용자 지정 쿼리, DB 실패 500 비노출. 평가 유효성: 두 쓰기의 사용자 조건을 빼면 2개가 실패함을 확인 후 복구.
+- 앱: store 검사 기존 코드 7/13 → 13/13(신규 6개). typecheck·lint·avatar·핵심 132개·흐름·하네스 6개, prettier 통과.
+- 변경 파일: `backend/src/main/java/com/clothic/backend/notification/`(NotificationController, NotificationService, 신규 NotificationWriter), 테스트 `NotificationReadApiTest`·`NotificationReadFailureTest`, `backend/src/test/resources/db/99-grants.sql`·`owned/99-grants.sql`, `backend/README.md`, `docs/operations/CICD.md`, `frontend/lib/notificationsApi.ts`, `frontend/stores/notificationStore.ts`, `frontend/tests/notificationStore.test.mjs`, `plan.md`, `LOG.md`.
+- 미확인: 실제 알림 화면·실기기, 실계정 연동, 운영 배포. 읽음 실패 시 store의 `error`가 알림 화면 전체를 오류 화면으로 바꾸는 기존 표시 방식은 그대로다.
+
 ## 2026-12-01 — F-15 본인 알림 목록 서버 조회 전환 (#240)
 
 - 기준 main `1752c76`과 `feat/240-notifications-list` 원격 ref의 동일 SHA를 편집 전에 확인했다.

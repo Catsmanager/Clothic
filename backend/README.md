@@ -282,6 +282,18 @@ Authorization: Bearer <사용자 접근 토큰>
 
 서버 주소를 설정한 앱의 `fetchNotifications`는 세션 토큰과 이 경로를 사용하고, 주소가 비어 있으면 기존 직접 조회를 유지한다. 형식이 틀린 행이 하나라도 있으면 응답 전체를 오류로 처리한다. 실패 시 기존 목록을 유지하고 오류 상태로 알림 화면의 재시도 버튼을 보여주며, 늦은 응답과 계정 전환 뒤 이전 사용자 응답은 반영하지 않는다.
 
+## 본인 알림 읽음 처리 API (F-16)
+
+```http
+POST /api/notifications/{notificationId}/read
+POST /api/notifications/read-all
+Authorization: Bearer <사용자 접근 토큰>
+```
+
+본문 없이 호출하고 성공하면 `204`다. 개별 읽음은 본인 알림만 `read=true`로 바꾸며 이미 읽었어도 `204`, 타인/없는 알림은 동일 `404`(불변)다. 전체 읽음은 토큰 사용자의 읽지 않은 알림만 바꾼다(앱이 아직 받지 않은 새 알림도 포함, 기존 직접 쓰기와 같다). 무효 인증 `401`, 잘못된 ID·사용자 지정 쿼리 `400`, DB 실패는 접속 정보 없는 `500`이다. 서버 역할에는 `notifications`의 `update (read)`가 필요하다.
+
+서버 주소를 설정한 앱의 `markRead`·`markAllRead`는 이 경로를 사용하고, 주소가 비어 있으면 기존 직접 쓰기를 유지한다. 기존 낙관적 변경·실패 시 확인 값 복원·대기 중 재조회 보호·계정 전환 차단을 유지하며 예외도 오류로 되돌린다.
+
 ## 요청이 지나가는 코드
 
 1. [ClothicBackendApplication.java](src/main/java/com/clothic/backend/ClothicBackendApplication.java)가 Spring Boot와 내장 웹 서버를 실행한다.

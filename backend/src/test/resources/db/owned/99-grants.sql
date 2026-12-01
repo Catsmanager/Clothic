@@ -12,3 +12,5 @@ grant select, insert, update on public.refresh_tokens to clothic_backend;
 grant delete on public.outfits to clothic_backend;
 -- F-15: 본인 알림 조회
 grant select on public.notifications to clothic_backend;
+-- F-16: 본인 알림 읽음 처리
+grant update (read) on public.notifications to clothic_backend;
