@@ -39,6 +39,11 @@ class AccountStore {
                 .stream().findFirst().flatMap(email -> email);
     }
 
+    /** 비밀번호 해시를 바꾼다(S-04). 바뀐 행 수를 돌려준다. */
+    int updatePasswordHash(UUID id, String passwordHash) {
+        return jdbc.update("update public.users set password_hash = ? where id = ?", passwordHash, id);
+    }
+
     /** 계정 행을 지운다. 외래 키의 on delete cascade로 프로필·아이템·코디·알림·갱신 토큰도 함께 지워진다. */
     int delete(UUID id) {
         return jdbc.update("delete from public.users where id = ?", id);

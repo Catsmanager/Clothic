@@ -15,7 +15,7 @@ import { getAuthMode } from '../lib/authSession'
 import { useAuthStore } from '../stores/authStore'
 
 const LOGIN_CHARACTER = require('../assets/auth/login-character-cropped.png')
-// 서버 로그인 모드는 이메일 로그인만 지원한다. 비밀번호 재설정(S-04)·Apple(S-05)·카카오(S-06) 전까지 숨긴다.
+// 서버 로그인 모드는 이메일 로그인과 코드 비밀번호 재설정(S-04)만 지원한다. Apple(S-05)·카카오(S-06) 전까지 숨긴다.
 const EMAIL_ONLY = getAuthMode() === 'server'
 
 export default function LoginScreen() {
@@ -116,17 +116,15 @@ export default function LoginScreen() {
           editable={!busy}
         />
 
-        {!EMAIL_ONLY && (
-          <TouchableOpacity
-            style={styles.forgotLink}
-            onPress={() => router.push('/forgot-password')}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="비밀번호 찾기"
-          >
-            <Text style={styles.forgotText}>비밀번호를 잊으셨나요?</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          style={styles.forgotLink}
+          onPress={() => router.push('/forgot-password')}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="비밀번호 찾기"
+        >
+          <Text style={styles.forgotText}>비밀번호를 잊으셨나요?</Text>
+        </TouchableOpacity>
 
         <AuthErrorText message={error} />
 

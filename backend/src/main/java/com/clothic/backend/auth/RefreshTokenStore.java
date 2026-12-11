@@ -62,4 +62,10 @@ class RefreshTokenStore {
         jdbc.update("update public.refresh_tokens set revoked_at = now() where token_hash = ? and revoked_at is null",
                 tokenHash);
     }
+
+    /** 사용자의 남은 갱신 토큰을 모두 폐기한다(S-04 비밀번호 재설정 후 다른 기기의 로그인 종료). */
+    int revokeAll(UUID userId) {
+        return jdbc.update("update public.refresh_tokens set revoked_at = now() where user_id = ? and revoked_at is null",
+                userId);
+    }
 }

@@ -17,10 +17,11 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * /api/health만 공개하고 나머지 /api/** 는 검증된 토큰을 요구한다. 세션·CSRF는 사용하지 않는다.
- * 자체 인증(S-02)이 켜져 있을 때만 가입·로그인·갱신·로그아웃 경로를 토큰 없이 받는다.
+ * 자체 인증(S-02)이 켜져 있을 때만 가입·로그인·갱신·로그아웃·비밀번호 재설정(S-04) 경로를 토큰 없이 받는다.
  */
 @Configuration
-@EnableConfigurationProperties({ AuthProperties.class, LocalAuthProperties.class, WebCorsProperties.class })
+@EnableConfigurationProperties({ AuthProperties.class, LocalAuthProperties.class, PasswordResetProperties.class,
+        WebCorsProperties.class })
 public class SecurityConfig {
 
     @Bean
@@ -44,7 +45,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
             UrlBasedCorsConfigurationSource corsConfigurationSource, LocalAuthProperties local) throws Exception {
         String[] publicAuthPaths = local.enabled()
-                ? new String[] { "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout" }
+                ? new String[] { "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
+                        "/api/auth/password-reset/request", "/api/auth/password-reset/confirm" }
                 : new String[0];
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
