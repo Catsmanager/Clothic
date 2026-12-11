@@ -1,5 +1,17 @@
 # LOG
 
+## 2026-12-11 — S-04 비밀번호 재설정 서버 전환 (#252)
+
+- 사용자 결정(2026-12-11): 운영 메일 발송은 Gmail SMTP(서버 코드는 표준 SMTP라 업체 교체는 환경변수만), 재설정은 메일로 받은 6자리 코드를 앱에 입력하는 방식(앱 링크 처리 불필요).
+- 기준 main `d72f9f7`과 `feat/252-password-reset` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 서버: `POST /api/auth/password-reset/request`(가입 여부와 관계없이 202, 메일 미설정 503)·`/confirm`(성공 204, 실패 원인 구분 없는 400). Flyway V3 `password_reset_codes`에 서명 키 HMAC 해시만 저장, 15분 유효·5회 시도·1회용·60초 내 재요청은 메일 생략·새 코드 발급 시 이전 코드 무효. 성공하면 비밀번호 해시 변경과 해당 사용자 갱신 토큰 전체 폐기. 메일은 별도 스레드에서 보내 응답 시간으로 가입 여부가 드러나지 않게 했다. `spring-boot-starter-mail` 추가, 테스트 전용 GreenMail 추가.
+- 앱: 서버 모드 로그인 화면의 "비밀번호를 잊으셨나요?"를 다시 표시, 비밀번호 찾기 → 코드 요청 → 코드·새 비밀번호 입력 → 새 비밀번호로 자동 로그인(로그인만 실패하면 변경 완료 안내 후 로그인 화면). Supabase 모드 흐름은 그대로.
+- 검증: Java 25 `./mvnw --batch-mode clean verify` 통과 — 전환 전 스키마 136개 중 113 통과·23 건너뜀, 자체 스키마 136개 중 135 통과·1 건너뜀(신규 11개). 평가 유효성: 갱신 토큰 폐기 제거, 시도 한도 제거 변형이 각각 테스트 실패함을 확인 후 복구. 앱: typecheck·lint·prettier(추적 파일)·avatar·핵심 166개(신규 4개)·흐름 8/8·하네스 통과, 재설정 뒤 로그인 제거 변형 실패 확인. 실제 확인: 로컬 임시 PostgreSQL 17 + 패키징한 서버(자체 스키마·자체 인증, V1~V3 적용) + 로컬 SMTP 수신기 + 서버 모드 웹 번들에서 Playwright 13/13(찾기 링크 표시, 없는 이메일 비노출·메일 없음, 코드 메일 수신, 형식 오류·틀린 코드 안내와 비밀번호 유지, 맞는 코드로 본화면 이동, 이전 비밀번호 거부·새 비밀번호 로그인, 다른 계정 유지). 확인 후 임시 서버·DB·파일 정리.
+- `npm --prefix frontend run check`의 format 단계는 git이 무시하는 로컬 전용 파일 `.github/modernize/java-upgrade/hooks/*.json`(이번 작업과 무관, CI에는 없음) 때문에 로컬에서 실패한다. 같은 단계를 추적 파일 대상으로 실행해 통과를 확인했다.
+- 리뷰에서 수정한 문제: S-03에서 숨긴 서버 모드의 비밀번호 찾기 링크를 다시 표시하지 않으면 기능에 진입할 수 없어 함께 고쳤다. 자체 인증이 꺼진 설정의 재설정 경로는 404가 아니라 다른 공개 경로처럼 401임을 테스트 기대값으로 바로잡았다.
+- 남은 점: 실제 Gmail 발송(앱 비밀번호 설정)은 운영 환경에서 확인(plan.md R-02 ⑦). IP별 요청 제한은 프록시(R-02 ⑥). 가입 시 이메일 소유 확인은 새 항목 S-10으로 등록. 실기기 미확인(R-04).
+- 변경 파일: `backend/pom.xml`, `backend/src/main/resources/application.properties`, `backend/src/main/resources/db/migration/V3__password_reset_codes.sql`(신규), `backend/src/main/java/com/clothic/backend/auth/` `PasswordResetService`·`PasswordResetCodeStore`·`PasswordResetProperties`·`PasswordResetMailer`·`SmtpPasswordResetMailer`(신규), `AuthController`·`AuthRequests`·`AccountStore`·`RefreshTokenStore`·`SecurityConfig`, 테스트 `PasswordResetApiTest`·`PasswordResetUnavailableTest`(신규)·`OwnedSchemaMigrationTest`·`db/owned/99-grants.sql`, `backend/README.md`, `frontend/lib/serverAuth.ts`, `frontend/stores/authStore.ts`, `frontend/app/login.tsx`·`forgot-password.tsx`·`reset-password.tsx`, `frontend/tests/serverAuth.test.mjs`·`authStoreServer.test.mjs`, `plan.md`, `LOG.md`.
+
 ## 2026-12-01 — S-03 앱 이메일 로그인 서버 인증 전환 (#248)
 
 - 사용자 승인 설계: `EXPO_PUBLIC_AUTH_MODE=server`일 때만 서버 로그인(기본은 Supabase 그대로), 세션은 expo-secure-store(웹은 메모리), store들은 공통 토큰 조회 사용, 서버 모드에서 카카오·Apple·비밀번호 재설정 숨김, 서버 주소가 없으면 설정 오류 안내.

@@ -22,6 +22,8 @@ import { useOutfitStore } from './outfitStore'
 // 인증 액션 결과: 화면에서 에러 메시지 표시에 사용한다.
 type AuthResult = { error: string | null }
 type SignUpResult = AuthResult & { needsEmailConfirmation?: boolean }
+// 코드 재설정 결과: 비밀번호는 바뀌었지만 이어진 로그인이 실패하면 signedIn=false.
+type PasswordResetResult = AuthResult & { signedIn?: boolean }
 // 콜백 결과: 비밀번호 재설정(recovery) 링크면 recovery=true로 알려 새 비밀번호 화면으로 보낸다.
 type AuthCallbackResult = AuthResult & { recovery?: boolean }
 
@@ -55,7 +57,7 @@ export interface AuthSession {
   user: AuthUser
 }
 
-// 서버 로그인 모드에서 아직 옮기지 않은 기능(S-04~S-06).
+// 서버 로그인 모드에서 아직 옮기지 않은 기능(S-05·S-06)과 Supabase 전용 경로.
 const SERVER_MODE_UNSUPPORTED = '서버 로그인에서는 아직 지원하지 않는 기능이에요.'
 
 interface AuthState {
@@ -75,6 +77,12 @@ interface AuthState {
   signInWithApple: () => Promise<AuthResult>
   sendPasswordReset: (email: string) => Promise<AuthResult>
   updatePassword: (newPassword: string) => Promise<AuthResult>
+  // 서버 로그인 모드 전용(S-04): 메일로 받은 6자리 코드로 비밀번호를 바꾸고 새 비밀번호로 로그인한다.
+  resetPasswordWithCode: (
+    email: string,
+    code: string,
+    newPassword: string
+  ) => Promise<PasswordResetResult>
   handleAuthCallback: (url: string) => Promise<AuthCallbackResult>
   signOut: () => Promise<AuthResult>
   deleteAccount: () => Promise<AuthResult>
@@ -179,7 +187,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signUpWithEmail: async (email, password) => {
     if (isServerMode()) {
-      // 서버 가입은 메일 확인 없이 바로 로그인된다(이메일 소유 확인은 S-04).
+      // 서버 가입은 메일 확인 없이 바로 로그인된다(이메일 소유 확인은 S-10).
       const { error } = await getServerAuth().signUp(email, password)
       return { error, needsEmailConfirmation: false }
     }
@@ -280,8 +288,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // 비밀번호 재설정 메일 발송. 메일의 링크는 auth/callback으로 돌아온다.
   // PKCE 흐름에선 Supabase verify 리다이렉트가 type=recovery를 떨구므로,
   // redirect_to에 intent=recovery 표식을 직접 심어 콜백에서 재설정 흐름을 구분한다.
+  // 서버 로그인 모드는 링크 대신 6자리 코드를 보낸다(S-04, resetPasswordWithCode로 이어짐).
   sendPasswordReset: async (email) => {
-    if (isServerMode()) return { error: SERVER_MODE_UNSUPPORTED }
+    if (isServerMode()) return getServerAuth().requestPasswordReset(email)
     const redirectTo = Linking.createURL('auth/callback', { queryParams: { intent: 'recovery' } })
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
     return { error: error?.message ?? null }
@@ -292,6 +301,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (isServerMode()) return { error: SERVER_MODE_UNSUPPORTED }
     const { error } = await supabase.auth.updateUser({ password: newPassword })
     return { error: error?.message ?? null }
+  },
+
+  resetPasswordWithCode: async (email, code, newPassword) => {
+    if (!isServerMode())
+      return { error: '이 로그인 방식에서는 메일 링크로 비밀번호를 재설정해주세요.' }
+    const auth = getServerAuth()
+    const { error } = await auth.confirmPasswordReset(email, code, newPassword)
+    if (error) return { error }
+    // 서버가 기존 로그인을 모두 끝냈으므로 새 비밀번호로 다시 로그인한다. 실패해도 비밀번호 변경은 완료다.
+    const signIn = await auth.signIn(email, newPassword)
+    return { error: null, signedIn: signIn.error === null }
   },
 
   handleAuthCallback: async (url) => {

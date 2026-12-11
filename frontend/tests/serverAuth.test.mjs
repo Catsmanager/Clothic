@@ -340,3 +340,72 @@ test('계정 삭제 실패는 세션을 유지하고 이유를 알린다', async
   await f.auth.signOut()
   assert.deepEqual(await f.auth.deleteAccount(), { error: '로그인이 필요해요.' })
 })
+
+test('비밀번호 재설정 요청·확인은 토큰 없이 보내고 상태별 안내를 돌려준다', async () => {
+  const statuses = { request: [202, 400, 503, 500], confirm: [204, 400, 404, 500] }
+  const f = setup({
+    handler: (r) =>
+      empty(r.url.endsWith('/request') ? statuses.request.shift() : statuses.confirm.shift()),
+  })
+  assert.deepEqual(await f.auth.requestPasswordReset('me@test.local'), { error: null })
+  assert.match((await f.auth.requestPasswordReset('bad')).error, /이메일 형식/)
+  assert.match((await f.auth.requestPasswordReset('me@test.local')).error, /보낼 수 없어요/)
+  assert.match((await f.auth.requestPasswordReset('me@test.local')).error, /\(500\)/)
+
+  assert.deepEqual(await f.auth.confirmPasswordReset('me@test.local', '123456', 'new secret'), {
+    error: null,
+  })
+  assert.match(
+    (await f.auth.confirmPasswordReset('me@test.local', '000000', 'new secret')).error,
+    /코드가 올바르지 않거나 만료/
+  )
+  assert.match(
+    (await f.auth.confirmPasswordReset('me@test.local', '000000', 'new secret')).error,
+    /사용할 수 없어요/
+  )
+  assert.match(
+    (await f.auth.confirmPasswordReset('me@test.local', '000000', 'new secret')).error,
+    /\(500\)/
+  )
+
+  assert.deepEqual(
+    f.requests
+      .slice(0, 1)
+      .concat(f.requests.slice(4, 5))
+      .map((r) => [r.url, r.headers.Authorization, r.body]),
+    [
+      ['http://server.test/api/auth/password-reset/request', undefined, { email: 'me@test.local' }],
+      [
+        'http://server.test/api/auth/password-reset/confirm',
+        undefined,
+        { email: 'me@test.local', code: '123456', newPassword: 'new secret' },
+      ],
+    ]
+  )
+  assert.deepEqual(f.seen, [], '재설정 확인만으로는 세션을 만들지 않는다')
+})
+
+test('비밀번호 재설정은 연결 실패와 서버 주소 미설정을 구분해 알린다', async () => {
+  const offline = setup({
+    handler: () => {
+      throw new TypeError('network')
+    },
+  })
+  assert.match(
+    (await offline.auth.requestPasswordReset('me@test.local')).error,
+    /연결하지 못했어요/
+  )
+  assert.match(
+    (await offline.auth.confirmPasswordReset('me@test.local', '123456', 'new secret')).error,
+    /연결하지 못했어요/
+  )
+  const unconfigured = setup({ baseUrl: null, handler: () => empty(202) })
+  assert.deepEqual(await unconfigured.auth.requestPasswordReset('me@test.local'), {
+    error: SERVER_AUTH_CONFIG_ERROR,
+  })
+  assert.deepEqual(
+    await unconfigured.auth.confirmPasswordReset('me@test.local', '123456', 'new secret'),
+    { error: SERVER_AUTH_CONFIG_ERROR }
+  )
+  assert.equal(unconfigured.requests.length, 0)
+})

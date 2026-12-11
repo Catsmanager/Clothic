@@ -1,6 +1,6 @@
 import type { AccessSession } from './authSession'
 
-// 자체 서버 이메일 로그인(S-03). 서버 API(S-02·F-18)를 호출하고 세션을 보관·갱신한다.
+// 자체 서버 이메일 로그인(S-03). 서버 API(S-02·S-04·F-18)를 호출하고 세션을 보관·갱신한다.
 // 네이티브 모듈을 직접 불러오지 않는다. 기기 저장소는 serverSessionStorage.ts를 주입받는다.
 
 export const SERVER_AUTH_TIMEOUT_MS = 10_000
@@ -101,6 +101,14 @@ export interface ServerAuth {
   // 기기 세션을 먼저 지우고 서버의 갱신 토큰 폐기를 시도한다(실패해도 로그아웃은 완료).
   signOut: () => Promise<void>
   deleteAccount: () => Promise<ServerAuthResult>
+  // 비밀번호 재설정(S-04): 메일로 6자리 코드를 요청한다. 가입하지 않은 이메일도 같은 성공 응답을 받는다.
+  requestPasswordReset: (email: string) => Promise<ServerAuthResult>
+  // 코드와 새 비밀번호를 보낸다. 성공하면 서버가 이 계정의 기존 로그인을 모두 끝낸다(세션은 만들지 않음).
+  confirmPasswordReset: (
+    email: string,
+    code: string,
+    newPassword: string
+  ) => Promise<ServerAuthResult>
   // API 호출용 접근 토큰. 만료가 가까우면 한 번만 갱신한다(동시 호출은 같은 갱신을 기다림).
   getAccessSession: () => Promise<AccessSession | null>
   getSession: () => ServerSession | null
@@ -295,6 +303,33 @@ export function createServerAuth({
         return { error: '로그인이 만료되었어요. 다시 로그인한 뒤 시도해주세요.' }
       }
       return { error: `계정을 삭제하지 못했어요. (${result.status})` }
+    },
+    requestPasswordReset: async (email) => {
+      if (!baseUrl) return { error: SERVER_AUTH_CONFIG_ERROR }
+      const result = await call('/api/auth/password-reset/request', { body: { email } })
+      if (result.status === 202) return { error: null }
+      if (result.status === 0) return { error: NETWORK_ERROR }
+      const messages: Record<number, string> = {
+        400: '이메일 형식을 확인해주세요.',
+        404: '서버에서 비밀번호 재설정을 사용할 수 없어요.',
+        503: '지금은 재설정 메일을 보낼 수 없어요. 잠시 후 다시 시도해주세요.',
+      }
+      return {
+        error: messages[result.status] ?? `재설정 메일을 보내지 못했어요. (${result.status})`,
+      }
+    },
+    confirmPasswordReset: async (email, code, newPassword) => {
+      if (!baseUrl) return { error: SERVER_AUTH_CONFIG_ERROR }
+      const result = await call('/api/auth/password-reset/confirm', {
+        body: { email, code, newPassword },
+      })
+      if (result.status === 204) return { error: null }
+      if (result.status === 0) return { error: NETWORK_ERROR }
+      const messages: Record<number, string> = {
+        400: '코드가 올바르지 않거나 만료되었어요. 코드를 다시 확인하거나 새 코드를 받아주세요.',
+        404: '서버에서 비밀번호 재설정을 사용할 수 없어요.',
+      }
+      return { error: messages[result.status] ?? `비밀번호를 바꾸지 못했어요. (${result.status})` }
     },
     getAccessSession,
     getSession: () => current,

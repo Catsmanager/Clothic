@@ -334,7 +334,7 @@ test('계정 삭제는 서버 API로 처리하고 성공하면 로그아웃한�
 })
 
 test(
-  '아직 옮기지 않은 소셜 로그인·비밀번호 재설정은 Supabase를 부르지 않고 안내한다',
+  '아직 옮기지 않은 소셜 로그인과 Supabase 전용 링크 경로는 Supabase를 부르지 않고 안내한다',
   { timeout: 1000 },
   async (t) => {
     const f = setup(t)
@@ -343,13 +343,76 @@ test(
     for (const result of [
       await state.signInWithKakao(),
       await state.signInWithApple(),
-      await state.sendPasswordReset('a@test.local'),
       await state.updatePassword('secret2'),
       await state.handleAuthCallback('clothic://auth/callback?code=x'),
     ]) {
       assert.equal(result.error, UNSUPPORTED)
     }
     assert.equal(f.requests.length, 0)
+  }
+)
+
+test(
+  '비밀번호 재설정은 서버에 코드를 요청하고, 코드 확인 뒤 새 비밀번호로 로그인한다',
+  { timeout: 1000 },
+  async (t) => {
+    const f = setup(t, {
+      route: (r) =>
+        r.path === '/api/auth/password-reset/request'
+          ? new Response(null, { status: 202 })
+          : r.path === '/api/auth/password-reset/confirm'
+            ? new Response(null, { status: 204 })
+            : null,
+    })
+    await f.auth.getState().initialize()
+    const state = f.auth.getState()
+    assert.deepEqual(await state.sendPasswordReset('a@test.local'), { error: null })
+    assert.deepEqual(await state.resetPasswordWithCode('a@test.local', '012345', 'new secret'), {
+      error: null,
+      signedIn: true,
+    })
+    assert.deepEqual(
+      f.requests.map((r) => [r.path, r.token, r.body]),
+      [
+        ['/api/auth/password-reset/request', null, { email: 'a@test.local' }],
+        [
+          '/api/auth/password-reset/confirm',
+          null,
+          { email: 'a@test.local', code: '012345', newPassword: 'new secret' },
+        ],
+        ['/api/auth/login', null, { email: 'a@test.local', password: 'new secret' }],
+      ]
+    )
+    assert.deepEqual(f.state(), { userId: A, hasSession: true, initialized: true })
+  }
+)
+
+test(
+  '틀린 코드는 로그인을 시도하지 않고, 변경 뒤 로그인 실패는 비밀번호 변경 성공으로 알린다',
+  { timeout: 1000 },
+  async (t) => {
+    let confirmStatus = 400
+    const f = setup(t, {
+      route: (r) =>
+        r.path === '/api/auth/password-reset/confirm'
+          ? new Response(null, { status: confirmStatus })
+          : r.path === '/api/auth/login'
+            ? new Response(null, { status: 503 })
+            : null,
+    })
+    await f.auth.getState().initialize()
+    const state = f.auth.getState()
+    const wrong = await state.resetPasswordWithCode('a@test.local', '000000', 'new secret')
+    assert.match(wrong.error, /코드가 올바르지 않거나 만료/)
+    assert.equal(wrong.signedIn, undefined)
+    assert.equal(f.requests.filter((r) => r.path === '/api/auth/login').length, 0)
+
+    confirmStatus = 204
+    assert.deepEqual(await state.resetPasswordWithCode('a@test.local', '111111', 'new secret'), {
+      error: null,
+      signedIn: false,
+    })
+    assert.deepEqual(f.state(), { userId: null, hasSession: false, initialized: true })
   }
 )
 

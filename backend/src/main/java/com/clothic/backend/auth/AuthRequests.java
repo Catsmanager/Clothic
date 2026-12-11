@@ -24,22 +24,36 @@ final class AuthRequests {
     record Credentials(String email, String password) {
     }
 
+    /** 비밀번호 재설정 확인(S-04). 코드는 메일로 보낸 6자리 숫자다. */
+    record PasswordReset(String email, String code, String newPassword) {
+    }
+
+    private static final Pattern RESET_CODE = Pattern.compile("^[0-9]{6}$");
+
     private AuthRequests() {
     }
 
     /** 가입: 이메일 형식과 비밀번호 규칙을 모두 검사한다. */
     static Credentials signup(Map<String, Object> body) {
         Credentials credentials = credentials(body);
-        if (!EMAIL.matcher(credentials.email()).matches() || credentials.email().length() > MAX_EMAIL_LENGTH) {
+        requireValidEmail(credentials.email());
+        requireValidPassword(credentials.password());
+        return credentials;
+    }
+
+    private static void requireValidEmail(String email) {
+        if (!EMAIL.matcher(email).matches() || email.length() > MAX_EMAIL_LENGTH) {
             throw new IllegalArgumentException("email is not valid");
         }
-        if (credentials.password().length() < MIN_PASSWORD_LENGTH) {
+    }
+
+    private static void requireValidPassword(String password) {
+        if (password.length() < MIN_PASSWORD_LENGTH) {
             throw new IllegalArgumentException("password must be at least " + MIN_PASSWORD_LENGTH + " characters");
         }
-        if (passwordTooLong(credentials.password())) {
+        if (passwordTooLong(password)) {
             throw new IllegalArgumentException("password must be at most " + MAX_PASSWORD_BYTES + " bytes");
         }
-        return credentials;
     }
 
     /** 로그인: 형태만 검사한다. 규칙에 맞지 않는 값은 불일치(401)로 처리해 가입 규칙을 드러내지 않는다. */
@@ -54,6 +68,31 @@ final class AuthRequests {
             throw new IllegalArgumentException("refreshToken is not valid");
         }
         return token;
+    }
+
+    /** 재설정 메일 요청: 이메일 형식만 검사한다. 가입 여부는 응답에 드러내지 않는다. */
+    static String passwordResetEmail(Map<String, Object> body) {
+        requireKeys(body, Set.of("email"));
+        String email = normalizeEmail(string(body, "email"));
+        requireValidEmail(email);
+        return email;
+    }
+
+    /**
+     * 재설정 확인: 새 비밀번호는 가입과 같은 규칙으로 검사한다(400). 코드 형식이 틀린 경우는 틀린 코드와 같게
+     * 다루도록 그대로 넘긴다.
+     */
+    static PasswordReset passwordReset(Map<String, Object> body) {
+        requireKeys(body, Set.of("email", "code", "newPassword"));
+        String email = normalizeEmail(string(body, "email"));
+        requireValidEmail(email);
+        String password = string(body, "newPassword");
+        requireValidPassword(password);
+        return new PasswordReset(email, string(body, "code").strip(), password);
+    }
+
+    static boolean isResetCodeShape(String code) {
+        return RESET_CODE.matcher(code).matches();
     }
 
     static boolean passwordTooLong(String password) {

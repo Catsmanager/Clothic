@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * POST /api/auth/signup·login·refresh·logout (S-02). 자체 인증 설정이 꺼져 있으면 존재하지 않는 경로로 응답한다.
+ * POST /api/auth/signup·login·refresh·logout (S-02)와 password-reset/request·confirm (S-04). 자체 인증 설정이 꺼져 있으면 존재하지 않는 경로로 응답한다.
  * 로그인 실패는 없는 이메일과 틀린 비밀번호를 구분하지 않는다.
  */
 @RestController
@@ -21,9 +21,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class AuthController {
 
     private final AuthService service;
+    private final PasswordResetService passwordReset;
 
-    public AuthController(AuthService service) {
+    public AuthController(AuthService service, PasswordResetService passwordReset) {
         this.service = service;
+        this.passwordReset = passwordReset;
     }
 
     @PostMapping(value = "/signup", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -60,6 +62,30 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@RequestBody Map<String, Object> body) {
         service.logout(parse(body, AuthRequests::refreshToken));
+        return ResponseEntity.noContent().build();
+    }
+
+    /** 재설정 코드 메일 요청(S-04). 가입 여부와 관계없이 202다. 메일 발송 설정이 없으면 503. */
+    @PostMapping("/password-reset/request")
+    public ResponseEntity<Void> requestPasswordReset(@RequestBody Map<String, Object> body) {
+        String email = parse(body, AuthRequests::passwordResetEmail);
+        try {
+            passwordReset.request(email);
+        } catch (PasswordResetService.UnavailableException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "password reset is not available");
+        }
+        return ResponseEntity.accepted().build();
+    }
+
+    /** 코드 확인과 새 비밀번호 설정(S-04). 성공하면 204이고 기존 로그인은 모두 끝난다. 실패 원인은 구분하지 않는다. */
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<Void> confirmPasswordReset(@RequestBody Map<String, Object> body) {
+        AuthRequests.PasswordReset reset = parse(body, AuthRequests::passwordReset);
+        try {
+            passwordReset.confirm(reset);
+        } catch (PasswordResetService.InvalidResetException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "code is not valid or has expired");
+        }
         return ResponseEntity.noContent().build();
     }
 
