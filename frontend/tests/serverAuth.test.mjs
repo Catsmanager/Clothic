@@ -128,6 +128,7 @@ test('로그인·가입 실패는 세션을 만들지 않고 화면용 문구를
     ['signIn', json({ ...tokens(A, 1), accessToken: '' }), '서버 응답 형식이 올바르지 않아요.'],
     ['signUp', json({}, 409), '이미 가입한 이메일이에요.'],
     ['signUp', json({}, 400), '이메일 형식과 비밀번호(6자 이상)를 확인해주세요.'],
+    ['signUp', json({}, 503), '지금은 메일을 보낼 수 없어요. 잠시 후 다시 시도해주세요.'],
     ['signUp', json(tokens(A, 1), 200), '회원가입하지 못했어요. (200)'],
   ]
   for (const [method, response, message] of cases) {
@@ -140,11 +141,85 @@ test('로그인·가입 실패는 세션을 만들지 않고 화면용 문구를
   assert.equal(f.storage.value, null)
 })
 
-test('가입 성공(201)은 바로 로그인 상태가 된다', async () => {
-  const f = setup({ handler: () => json(tokens(A, 1), 201) })
+test('가입(202)은 세션 없이 확인을 기다리고, 코드 확인이 성공하면 로그인한다', async () => {
+  const f = setup({
+    handler: (r) =>
+      r.url.endsWith('/api/auth/signup')
+        ? empty(202)
+        : r.url.endsWith('/verify-email/confirm')
+          ? json(tokens(A, 1))
+          : empty(404),
+  })
+  assert.equal(f.auth.getPendingVerificationEmail(), null)
   assert.deepEqual(await f.auth.signUp('new@test.local', 'secret1'), { error: null })
   assert.equal(f.requests[0].url, 'http://server.test/api/auth/signup')
+  assert.equal(f.auth.getSession(), null, '확인 전에는 세션이 없다')
+  assert.deepEqual(f.seen, [])
+  assert.equal(f.auth.getPendingVerificationEmail(), 'new@test.local')
+
+  assert.deepEqual(await f.auth.verifyEmail('012345'), { error: null })
+  assert.deepEqual(f.requests[1].body, {
+    email: 'new@test.local',
+    password: 'secret1',
+    code: '012345',
+  })
+  assert.equal(f.requests[1].headers.Authorization, undefined)
   assert.equal(f.auth.getSession().userId, A)
+  assert.deepEqual(f.seen, [A])
+  assert.equal(f.auth.getPendingVerificationEmail(), null, '확인 후에는 대기 정보를 지운다')
+  await f.auth.flush()
+  assert.equal(parseStoredSession(f.storage.value).userId, A)
+})
+
+test('미확인 계정 로그인(403)은 확인 대기로 바꾸고, 틀린 코드·재발송·대기 없음 상태를 알린다', async () => {
+  const statuses = { confirm: [400, 404], request: [202, 503] }
+  const f = setup({
+    handler: (r) =>
+      r.url.endsWith('/api/auth/login')
+        ? empty(403)
+        : r.url.endsWith('/verify-email/confirm')
+          ? empty(statuses.confirm.shift())
+          : empty(statuses.request.shift()),
+  })
+  assert.deepEqual(await f.auth.verifyEmail('123456'), {
+    error: '가입 또는 로그인을 다시 진행해주세요.',
+  })
+  assert.deepEqual(await f.auth.resendEmailVerification(), {
+    error: '가입 또는 로그인을 다시 진행해주세요.',
+  })
+  assert.equal(f.requests.length, 0, '대기 정보가 없으면 요청하지 않는다')
+
+  const result = await f.auth.signIn('me@test.local', 'secret1')
+  assert.equal(result.needsEmailVerification, true)
+  assert.match(result.error, /이메일 확인이 필요해요/)
+  assert.equal(f.auth.getSession(), null)
+  assert.equal(f.auth.getPendingVerificationEmail(), 'me@test.local')
+
+  assert.match((await f.auth.verifyEmail('000000')).error, /코드가 올바르지 않거나 만료/)
+  assert.match((await f.auth.verifyEmail('000000')).error, /사용할 수 없어요/)
+  assert.deepEqual(await f.auth.resendEmailVerification(), { error: null })
+  assert.match((await f.auth.resendEmailVerification()).error, /메일을 보낼 수 없어요/)
+  assert.deepEqual(
+    f.requests.slice(1).map((r) => [r.url.replace('http://server.test', ''), r.body]),
+    [
+      [
+        '/api/auth/verify-email/confirm',
+        { email: 'me@test.local', password: 'secret1', code: '000000' },
+      ],
+      [
+        '/api/auth/verify-email/confirm',
+        { email: 'me@test.local', password: 'secret1', code: '000000' },
+      ],
+      ['/api/auth/verify-email/request', { email: 'me@test.local' }],
+      ['/api/auth/verify-email/request', { email: 'me@test.local' }],
+    ]
+  )
+  assert.equal(
+    f.auth.getPendingVerificationEmail(),
+    'me@test.local',
+    '실패해도 다시 입력할 수 있다'
+  )
+  assert.deepEqual(f.seen, [])
 })
 
 test('서버 주소가 없으면 요청하지 않고 설정 오류를 알린다', async () => {

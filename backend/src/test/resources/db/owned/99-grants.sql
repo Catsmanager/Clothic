@@ -18,6 +18,6 @@ grant update (read) on public.notifications to clothic_backend;
 grant delete on public.notifications to clothic_backend;
 -- F-18: 본인 계정 삭제(연쇄 삭제는 참조 테이블 소유자 권한으로 실행된다)
 grant delete on public.users to clothic_backend;
--- S-04: 비밀번호 재설정(코드 저장·확인, 비밀번호 해시 변경, 사용자 행 잠금)
-grant update (password_hash) on public.users to clothic_backend;
-grant select, insert, update on public.password_reset_codes to clothic_backend;
+-- S-04·S-10: 메일 코드(저장·확인), 비밀번호 해시 변경, 이메일 확인 표시, 사용자 행 잠금
+grant update (password_hash, email_verified_at) on public.users to clothic_backend;
+grant select, insert, update on public.email_codes to clothic_backend;

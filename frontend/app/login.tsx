@@ -53,8 +53,16 @@ export default function LoginScreen() {
     if (!canSubmit) return
     setLoading(true)
     setError(null)
-    const { error: signInError } = await signInWithEmail(email.trim(), password)
+    const { error: signInError, needsEmailVerification } = await signInWithEmail(
+      email.trim(),
+      password
+    )
     setLoading(false)
+    if (needsEmailVerification) {
+      // 가입 후 이메일 확인을 마치지 않은 계정(S-10): 코드 입력 화면으로 보낸다.
+      router.push('/verify-email')
+      return
+    }
     if (signInError) {
       setError(signInError)
       return

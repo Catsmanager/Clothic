@@ -57,6 +57,7 @@ class AuthApiTest {
         registry.add("spring.datasource.url", () -> TestDatabase.jdbcUrl(TestDatabase.BACKEND_ROLE, TestDatabase.BACKEND_PASSWORD));
         registry.add("spring.datasource.username", () -> TestDatabase.BACKEND_ROLE);
         registry.add("spring.datasource.password", () -> TestDatabase.BACKEND_PASSWORD);
+        TestMail.register(registry);
     }
 
     @LocalServerPort
@@ -85,10 +86,9 @@ class AuthApiTest {
         }
     }
 
+    /** 가입하고 메일 코드로 이메일 확인까지 마친 토큰 응답(S-10). */
     private JsonNode signup(String email) throws Exception {
-        HttpResponse<String> response = post("/api/auth/signup", credentials(email, PASSWORD));
-        assertEquals(201, response.statusCode(), response.body());
-        return JSON.readTree(response.body());
+        return TestMail.signupVerified(port, email, PASSWORD);
     }
 
     private int get(String path, String accessToken) throws Exception {
@@ -174,7 +174,7 @@ class AuthApiTest {
             }).sorted().toList();
         }
 
-        assertEquals(List.of(201, 409, 409, 409), statuses);
+        assertEquals(List.of(202, 202, 202, 202), statuses, "확인 전 계정에 다시 가입하면 코드를 다시 보낸다");
         assertEquals(1, admin.queryForObject("select count(*) from public.users where email = ?", Integer.class, email));
     }
 
@@ -199,7 +199,7 @@ class AuthApiTest {
         assertEquals(400, post("/api/auth/refresh", "{\"refreshToken\":\"\"}").statusCode());
         assertEquals(400, post("/api/auth/refresh", "{\"token\":\"x\"}").statusCode());
         assertEquals(0, admin.queryForObject("select count(*) from public.users where email = ?", Integer.class, email));
-        assertEquals(201, post("/api/auth/signup", credentials(email, "가나다라마바")).statusCode(),
+        assertEquals(202, post("/api/auth/signup", credentials(email, "가나다라마바")).statusCode(),
                 "앱과 같은 기준으로 6자 이상이면 받는다");
     }
 
@@ -274,7 +274,11 @@ class AuthApiTest {
     @Test
     void passwordAndRefreshTokenAreNeverStoredOrReturnedInPlainText() throws Exception {
         String email = newEmail();
-        HttpResponse<String> response = post("/api/auth/signup", credentials(email, PASSWORD));
+        HttpResponse<String> signup = post("/api/auth/signup", credentials(email, PASSWORD));
+        assertEquals("", signup.body(), "가입 응답에는 토큰·비밀번호가 없다");
+        HttpResponse<String> response = post("/api/auth/verify-email/confirm",
+                TestMail.verifyBody(email, PASSWORD, TestMail.awaitCode(email, TestMail.VERIFY_SUBJECT, 1)));
+        assertEquals(200, response.statusCode(), response.body());
         JsonNode body = JSON.readTree(response.body());
         String refreshToken = body.get("refreshToken").asString();
 

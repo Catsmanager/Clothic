@@ -70,7 +70,8 @@ function setup(t, { stored = null, route, apiUrl = 'http://server.test' } = {}) 
     if (request.path === '/api/auth/login') {
       return json(tokens(request.body.email.startsWith('b') ? B : A, 1))
     }
-    if (request.path === '/api/auth/signup') return json(tokens(A, 1), 201)
+    if (request.path === '/api/auth/signup') return new Response(null, { status: 202 })
+    if (request.path === '/api/auth/verify-email/confirm') return json(tokens(A, 1))
     if (request.path === '/api/auth/logout') return new Response(null, { status: 204 })
     if (request.path === '/api/account') return new Response(null, { status: 204 })
     if (request.path === '/api/outfits') return json([])
@@ -197,15 +198,18 @@ test(
 )
 
 test(
-  '이메일 가입·로그인은 서버로 처리하고 메일 확인 없이 로그인된다',
+  '이메일 가입은 코드 확인 뒤에 로그인되고, 이후 로그인은 서버로 처리한다',
   { timeout: 1000 },
   async (t) => {
     const f = setup(t)
     await f.auth.getState().initialize()
     assert.deepEqual(await f.auth.getState().signUpWithEmail('a@test.local', 'secret1'), {
       error: null,
-      needsEmailConfirmation: false,
+      needsEmailConfirmation: true,
     })
+    assert.deepEqual(f.state(), { userId: null, hasSession: false, initialized: true })
+    assert.equal(f.auth.getState().getPendingVerificationEmail(), 'a@test.local')
+    assert.deepEqual(await f.auth.getState().verifyEmailCode('123456'), { error: null })
     assert.equal(f.state().userId, A)
     await f.auth.getState().signOut()
     assert.deepEqual(await f.auth.getState().signInWithEmail('a@test.local', 'secret1'), {
@@ -213,6 +217,21 @@ test(
     })
     assert.equal(f.state().userId, A)
     assert.ok(JSON.parse(f.stored()).refreshToken)
+  }
+)
+
+test(
+  '이메일을 확인하지 않은 계정의 로그인은 확인 화면으로 보낼 수 있게 알리고 로그인하지 않는다',
+  { timeout: 1000 },
+  async (t) => {
+    const f = setup(t, {
+      route: (r) => (r.path === '/api/auth/login' ? new Response(null, { status: 403 }) : null),
+    })
+    await f.auth.getState().initialize()
+    const result = await f.auth.getState().signInWithEmail('a@test.local', 'secret1')
+    assert.equal(result.needsEmailVerification, true)
+    assert.deepEqual(f.state(), { userId: null, hasSession: false, initialized: true })
+    assert.equal(f.auth.getState().getPendingVerificationEmail(), 'a@test.local')
   }
 )
 

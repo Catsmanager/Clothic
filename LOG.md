@@ -1,5 +1,16 @@
 # LOG
 
+## 2026-12-11 — S-10 가입 시 이메일 소유 확인 (#254)
+
+- S-04 작업 중 서버 가입은 메일 확인 없이 바로 로그인되어 남의 주소로 가입할 수 있음을 발견해 S-10으로 등록했다. 사용자 결정(2026-12-11): 가입하면 6자리 코드를 메일로 보내고 확인해야 로그인된다(확인 전 로그인 불가).
+- 기준 main `a03c930`과 `feat/254-signup-email-verification` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 서버: 가입은 미확인 계정 생성과 코드 메일, `202`(토큰 없음, 메일 미설정 `503`). `POST /api/auth/verify-email/confirm`(이메일·비밀번호·코드 → 토큰, 실패는 구분 없는 400)과 `/request`(재발송, 항상 202). 미확인 계정 로그인은 비밀번호가 맞을 때만 `403`. 비밀번호가 틀린 확인 요청은 코드 시도 횟수를 쓰지 않는다. 미확인 계정에 다시 가입하면 비밀번호를 바꾸고 새 코드를 보내 메일 주인이 선점된 주소를 되찾을 수 있다. 재설정 성공도 확인으로 본다. Flyway V4: `users.email_verified_at`, S-04 코드 테이블을 `email_codes`로 바꾸고 용도 열 추가. 메일 코드 발급·확인을 `EmailCodeService`로 묶고 S-04 재설정도 이를 쓰게 했다(설정 키 `clothic.auth.email-code.*`, 환경변수 `CLOTHIC_EMAIL_CODE_TTL`).
+- 앱(서버 모드): 가입 또는 미확인 로그인 → 새 `app/verify-email.tsx`(코드 입력·다시 보내기) → 로그인 후 본화면. 확인에 필요한 이메일·비밀번호는 메모리에만 둔다. 인증 가드가 이 화면을 인증 화면으로 다룬다. Supabase 모드 흐름은 그대로.
+- 검사 고정 장치 변경: 가입이 토큰을 주지 않게 되어 자체 인증 테스트(`AuthApiTest`·`AccountDeletionApiTest`·`PasswordResetApiTest`)의 가입 도우미를 실제 확인 흐름(`TestMail.signupVerified`)으로 바꿨고, 가입 상태 코드 기대값 2곳(201→202)과 동시 가입 기대값(201·409×3 → 202×4, 계정 1개는 그대로)을 바꿨다. S-04의 테스트용 SMTP 서버를 공용 `TestMail`로 옮겼다. 앱 테스트 2개는 "가입 즉시 로그인" 가정을 "코드 확인 후 로그인"으로 바꿨다.
+- 검증: Java 25 `./mvnw --batch-mode clean verify` 통과 — 전환 전 스키마 144개 중 113 통과·31 건너뜀, 자체 스키마 144개 중 143 통과·1 건너뜀(신규 8개). 평가 유효성: 미확인 로그인 허용(3개 실패), 비밀번호 확인 전 코드 시도 소모(1개 실패), 미확인 재가입 시 비밀번호 유지(1개 실패)를 확인 후 복구. 앱: typecheck·lint·prettier(추적 파일)·avatar·핵심 168개·흐름 8/8·하네스 통과, 확인 후 대기 정보 유지 변형 실패 확인. 실제 확인: 로컬 임시 PostgreSQL 17 + 패키징한 서버(V1~V4) + 로컬 SMTP 수신기 + 서버 모드 웹 번들 Playwright 15/15(화면 가입 → 확인 화면·확인 전 403 → 틀린 코드 안내 → 맞는 코드로 본화면, 미확인 계정의 틀린 비밀번호는 일반 실패·맞는 비밀번호는 확인 화면, 다시 보내기 안내와 1분 제한, 확인된 이메일 재가입 거부·비밀번호 유지, 대기 정보 없는 확인 화면 진행 불가). 확인 후 임시 서버·DB·파일 정리.
+- 남은 점: 실제 Gmail 발송(R-02 ⑦), IP별 요청 제한(R-02 ⑥), 실기기(R-04). 앱을 다시 열면 확인 대기 정보가 사라져 로그인부터 다시 해야 한다(비밀번호를 기기에 저장하지 않기 위한 선택).
+- 변경 파일: `backend/src/main/resources/db/migration/V4__email_verification.sql`(신규), `backend/src/main/resources/application.properties`, `backend/src/main/java/com/clothic/backend/auth/` `EmailCodeService`(신규)·`EmailCodeStore`·`EmailCodeMailer`·`SmtpEmailCodeMailer`·`EmailCodeProperties`(S-04 파일 이름 변경)·`AuthService`·`AuthController`·`AuthRequests`·`AccountStore`·`PasswordResetService`·`SecurityConfig`, 테스트 `TestMail`·`EmailVerificationApiTest`(신규)·`EmailCodeUnavailableTest`(이름 변경)·`AuthApiTest`·`AccountDeletionApiTest`·`PasswordResetApiTest`·`OwnedSchemaMigrationTest`·`db/owned/99-grants.sql`, `backend/README.md`, `frontend/lib/serverAuth.ts`, `frontend/stores/authStore.ts`, `frontend/app/verify-email.tsx`(신규)·`signup.tsx`·`login.tsx`·`_layout.tsx`, `frontend/tests/serverAuth.test.mjs`·`authStoreServer.test.mjs`, `plan.md`, `LOG.md`.
+
 ## 2026-12-11 — S-04 비밀번호 재설정 서버 전환 (#252)
 
 - 사용자 결정(2026-12-11): 운영 메일 발송은 Gmail SMTP(서버 코드는 표준 SMTP라 업체 교체는 환경변수만), 재설정은 메일로 받은 6자리 코드를 앱에 입력하는 방식(앱 링크 처리 불필요).

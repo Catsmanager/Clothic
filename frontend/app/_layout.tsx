@@ -25,7 +25,10 @@ export default function RootLayout() {
 
     const inOnboarding = segments[0] === 'onboarding'
     const inAuth =
-      segments[0] === 'login' || segments[0] === 'signup' || segments[0] === 'forgot-password'
+      segments[0] === 'login' ||
+      segments[0] === 'signup' ||
+      segments[0] === 'forgot-password' ||
+      segments[0] === 'verify-email'
     const inAuthCallback = segments[0] === 'auth'
     // 비밀번호 재설정 화면은 recovery 세션(로그인 상태)에서 열리므로 가드에서 제외한다.
     const inRecovery = segments[0] === 'reset-password'
