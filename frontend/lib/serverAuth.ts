@@ -1,6 +1,6 @@
 import type { AccessSession } from './authSession'
 
-// 자체 서버 이메일 로그인(S-03). 서버 API(S-02·S-04·F-18)를 호출하고 세션을 보관·갱신한다.
+// 자체 서버 이메일 로그인(S-03). 서버 API(S-02·S-04·S-10·F-18)를 호출하고 세션을 보관·갱신한다.
 // 네이티브 모듈을 직접 불러오지 않는다. 기기 저장소는 serverSessionStorage.ts를 주입받는다.
 
 export const SERVER_AUTH_TIMEOUT_MS = 10_000
@@ -22,11 +22,15 @@ export interface ServerSessionStorage {
 }
 
 export type ServerAuthResult = { error: string | null }
+// 로그인 결과: 비밀번호는 맞지만 이메일을 확인하지 않았으면 needsEmailVerification=true(S-10).
+export type ServerSignInResult = ServerAuthResult & { needsEmailVerification?: boolean }
 
 export const SERVER_AUTH_CONFIG_ERROR =
   '서버 주소(EXPO_PUBLIC_CLOTHIC_API_URL)가 설정되지 않았어요. 앱 설정을 확인해주세요.'
 const NETWORK_ERROR = '서버에 연결하지 못했어요. 잠시 후 다시 시도해주세요.'
 const FORMAT_ERROR = '서버 응답 형식이 올바르지 않아요.'
+const MAIL_UNAVAILABLE = '지금은 메일을 보낼 수 없어요. 잠시 후 다시 시도해주세요.'
+const NO_PENDING_VERIFICATION = '가입 또는 로그인을 다시 진행해주세요.'
 
 export function getServerApiBaseUrl(
   raw: string | undefined = process.env.EXPO_PUBLIC_CLOTHIC_API_URL
@@ -96,8 +100,14 @@ export interface ServerAuth {
   // 저장된 세션을 복원한다. 만료가 가까우면 갱신하고, 서버가 거절하면 지운다.
   // 연결 실패 시에는 저장된 세션을 유지한다(다음 요청에서 다시 갱신).
   restore: () => Promise<ServerSession | null>
+  // 가입(S-10): 서버가 확인 코드를 메일로 보낸다. 세션은 verifyEmail에서 만든다.
   signUp: (email: string, password: string) => Promise<ServerAuthResult>
-  signIn: (email: string, password: string) => Promise<ServerAuthResult>
+  signIn: (email: string, password: string) => Promise<ServerSignInResult>
+  // 이메일 확인을 기다리는 계정. 가입했거나 미확인 계정으로 로그인했을 때 생기며 메모리에만 둔다(비밀번호 포함).
+  getPendingVerificationEmail: () => string | null
+  // 메일로 받은 코드로 확인하고 로그인한다.
+  verifyEmail: (code: string) => Promise<ServerAuthResult>
+  resendEmailVerification: () => Promise<ServerAuthResult>
   // 기기 세션을 먼저 지우고 서버의 갱신 토큰 폐기를 시도한다(실패해도 로그아웃은 완료).
   signOut: () => Promise<void>
   deleteAccount: () => Promise<ServerAuthResult>
@@ -131,6 +141,8 @@ export function createServerAuth({
   timeoutMs?: number
 }): ServerAuth {
   let current: ServerSession | null = null
+  // 확인 코드 입력을 기다리는 가입 정보. 기기 저장소에 쓰지 않는다.
+  let pending: { email: string; password: string } | null = null
   let writes: Promise<void> = Promise.resolve()
   const refreshes = new Map<string, Promise<void>>()
   const listeners = new Set<(session: ServerSession | null) => void>()
@@ -207,22 +219,38 @@ export function createServerAuth({
     return session.expiresAt - now() <= REFRESH_MARGIN_MS
   }
 
-  async function signInWith(
+  // 토큰 응답이면 세션을 시작한다. 그 외 상태는 안내 문구로 바꾼다.
+  async function startSession(
     path: string,
-    expected: number,
+    body: Record<string, string>,
+    messages: Record<number, string>,
+    fallback: string
+  ): Promise<ServerAuthResult & { status: number }> {
+    if (!baseUrl) return { error: SERVER_AUTH_CONFIG_ERROR, status: 0 }
+    const result = await call(path, { body })
+    if (result.status === 200) {
+      const session = parseTokenResponse(result.payload, now())
+      if (!session) return { error: FORMAT_ERROR, status: 200 }
+      pending = null
+      setSession(session)
+      return { error: null, status: 200 }
+    }
+    if (result.status === 0) return { error: NETWORK_ERROR, status: 0 }
+    return {
+      error: messages[result.status] ?? `${fallback} (${result.status})`,
+      status: result.status,
+    }
+  }
+
+  async function requestCode(
+    path: string,
     email: string,
-    password: string,
     messages: Record<number, string>,
     fallback: string
   ): Promise<ServerAuthResult> {
     if (!baseUrl) return { error: SERVER_AUTH_CONFIG_ERROR }
-    const result = await call(path, { body: { email, password } })
-    if (result.status === expected) {
-      const session = parseTokenResponse(result.payload, now())
-      if (!session) return { error: FORMAT_ERROR }
-      setSession(session)
-      return { error: null }
-    }
+    const result = await call(path, { body: { email } })
+    if (result.status === 202) return { error: null }
     if (result.status === 0) return { error: NETWORK_ERROR }
     return { error: messages[result.status] ?? `${fallback} (${result.status})` }
   }
@@ -255,32 +283,67 @@ export function createServerAuth({
       if (isExpiring(stored) && baseUrl) await refresh(stored)
       return current
     },
-    signUp: (email, password) =>
-      signInWith(
-        '/api/auth/signup',
-        201,
-        email,
-        password,
-        {
-          400: '이메일 형식과 비밀번호(6자 이상)를 확인해주세요.',
-          404: '서버에서 이메일 가입을 사용할 수 없어요.',
-          409: '이미 가입한 이메일이에요.',
-        },
-        '회원가입하지 못했어요.'
-      ),
-    signIn: (email, password) =>
-      signInWith(
+    signUp: async (email, password) => {
+      if (!baseUrl) return { error: SERVER_AUTH_CONFIG_ERROR }
+      const result = await call('/api/auth/signup', { body: { email, password } })
+      if (result.status === 202) {
+        pending = { email, password }
+        return { error: null }
+      }
+      if (result.status === 0) return { error: NETWORK_ERROR }
+      const messages: Record<number, string> = {
+        400: '이메일 형식과 비밀번호(6자 이상)를 확인해주세요.',
+        404: '서버에서 이메일 가입을 사용할 수 없어요.',
+        409: '이미 가입한 이메일이에요.',
+        503: MAIL_UNAVAILABLE,
+      }
+      return { error: messages[result.status] ?? `회원가입하지 못했어요. (${result.status})` }
+    },
+    signIn: async (email, password) => {
+      const result = await startSession(
         '/api/auth/login',
-        200,
-        email,
-        password,
+        { email, password },
         {
           400: '이메일과 비밀번호를 확인해주세요.',
           401: '이메일 또는 비밀번호가 올바르지 않아요.',
+          403: '이메일 확인이 필요해요. 메일로 받은 코드를 입력해주세요.',
           404: '서버에서 이메일 로그인을 사용할 수 없어요.',
         },
         '로그인하지 못했어요.'
-      ),
+      )
+      if (result.status === 403) {
+        pending = { email, password }
+        return { error: result.error, needsEmailVerification: true }
+      }
+      return { error: result.error }
+    },
+    getPendingVerificationEmail: () => pending?.email ?? null,
+    verifyEmail: async (code) => {
+      if (!pending) return { error: NO_PENDING_VERIFICATION }
+      const { error } = await startSession(
+        '/api/auth/verify-email/confirm',
+        { ...pending, code },
+        {
+          400: '코드가 올바르지 않거나 만료되었어요. 코드를 다시 확인하거나 새 코드를 받아주세요.',
+          404: '서버에서 이메일 확인을 사용할 수 없어요.',
+        },
+        '이메일을 확인하지 못했어요.'
+      )
+      return { error }
+    },
+    resendEmailVerification: async () => {
+      if (!pending) return { error: NO_PENDING_VERIFICATION }
+      return requestCode(
+        '/api/auth/verify-email/request',
+        pending.email,
+        {
+          400: '이메일 형식을 확인해주세요.',
+          404: '서버에서 이메일 확인을 사용할 수 없어요.',
+          503: MAIL_UNAVAILABLE,
+        },
+        '확인 메일을 보내지 못했어요.'
+      )
+    },
     signOut: async () => {
       const session = current
       setSession(null)

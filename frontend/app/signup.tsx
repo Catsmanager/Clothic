@@ -10,7 +10,11 @@ import AuthSubmitButton from '../components/auth/AuthSubmitButton'
 import AuthTextField from '../components/auth/AuthTextField'
 import { colors } from '../constants/colors'
 import { spacing } from '../constants/spacing'
+import { getAuthMode } from '../lib/authSession'
 import { useAuthStore } from '../stores/authStore'
+
+// 서버 로그인 모드(S-10)는 메일 링크 대신 6자리 코드를 입력하는 화면으로 이어진다.
+const usesCode = getAuthMode() === 'server'
 
 // Supabase 기본 비밀번호 최소 길이.
 const MIN_PASSWORD_LENGTH = 6
@@ -50,6 +54,10 @@ export default function SignupScreen() {
     setLoading(false)
     if (signUpError) {
       setError(signUpError)
+      return
+    }
+    if (needsEmailConfirmation && usesCode) {
+      router.push('/verify-email')
       return
     }
     if (needsEmailConfirmation) {

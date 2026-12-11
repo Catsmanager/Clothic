@@ -47,6 +47,7 @@ class AccountDeletionApiTest {
         registry.add("spring.datasource.url", () -> TestDatabase.jdbcUrl(TestDatabase.BACKEND_ROLE, TestDatabase.BACKEND_PASSWORD));
         registry.add("spring.datasource.username", () -> TestDatabase.BACKEND_ROLE);
         registry.add("spring.datasource.password", () -> TestDatabase.BACKEND_PASSWORD);
+        TestMail.register(registry);
     }
 
     @LocalServerPort private int port;
@@ -67,10 +68,9 @@ class AccountDeletionApiTest {
         return JSON.createObjectNode().put("email", email).put("password", PASSWORD).toString();
     }
 
+    /** 가입하고 메일 코드로 이메일 확인까지 마친 토큰 응답(S-10). */
     private JsonNode signup(String email) throws Exception {
-        var response = send("POST", "/api/auth/signup", credentials(email), null);
-        assertEquals(201, response.statusCode(), response.body());
-        return JSON.readTree(response.body());
+        return TestMail.signupVerified(port, email, PASSWORD);
     }
 
     /** 계정 하나와 그 사용자의 아이템·코디·알림을 만든다. */

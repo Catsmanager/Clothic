@@ -1,13 +1,8 @@
 package com.clothic.backend.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -15,13 +10,9 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-import jakarta.mail.Message;
 import jakarta.mail.internet.MimeMessage;
 
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,8 +22,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import com.clothic.backend.item.TestDatabase;
-import com.icegreen.greenmail.util.GreenMail;
-import com.icegreen.greenmail.util.ServerSetupTest;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -45,35 +34,19 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "clothic.auth.local.signing-secret=" + AuthApiTest.SECRET,
         "spring.datasource.hikari.initialization-fail-timeout=1",
-        "spring.mail.host=127.0.0.1",
-        "spring.mail.properties.mail.smtp.auth=false",
-        "spring.mail.properties.mail.smtp.starttls.enable=false",
-        "spring.mail.properties.mail.smtp.starttls.required=false",
-        "clothic.auth.password-reset.from=noreply@clothic.test",
 })
 class PasswordResetApiTest {
 
     private static final String PASSWORD = "correct horse 1";
     private static final String NEW_PASSWORD = "battery staple 2";
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern CODE = Pattern.compile("(?m)^\\s*([0-9]{6})\\s*$");
-    private static final GreenMail SMTP = new GreenMail(ServerSetupTest.SMTP.dynamicPort());
-
-    static {
-        SMTP.start();
-    }
-
-    @AfterAll
-    static void stopSmtp() {
-        SMTP.stop();
-    }
 
     @DynamicPropertySource
     static void connections(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> TestDatabase.jdbcUrl(TestDatabase.BACKEND_ROLE, TestDatabase.BACKEND_PASSWORD));
         registry.add("spring.datasource.username", () -> TestDatabase.BACKEND_ROLE);
         registry.add("spring.datasource.password", () -> TestDatabase.BACKEND_PASSWORD);
-        registry.add("spring.mail.port", () -> SMTP.getSmtp().getPort());
+        TestMail.register(registry);
     }
 
     @LocalServerPort
@@ -86,12 +59,7 @@ class PasswordResetApiTest {
     }
 
     private HttpResponse<String> post(String path, String body) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .timeout(Duration.ofSeconds(10)).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            return client.send(request, HttpResponse.BodyHandlers.ofString());
-        }
+        return TestMail.post(port, path, body);
     }
 
     private static String credentials(String email, String password) {
@@ -102,10 +70,9 @@ class PasswordResetApiTest {
         return JSON.createObjectNode().put("email", email).put("code", code).put("newPassword", newPassword).toString();
     }
 
+    /** 가입하고 이메일 확인까지 마친 토큰 응답(S-10). */
     private JsonNode signup(String email) throws Exception {
-        HttpResponse<String> response = post("/api/auth/signup", credentials(email, PASSWORD));
-        assertEquals(201, response.statusCode(), response.body());
-        return JSON.readTree(response.body());
+        return TestMail.signupVerified(port, email, PASSWORD);
     }
 
     private int requestReset(String email) throws Exception {
@@ -122,35 +89,26 @@ class PasswordResetApiTest {
     }
 
     private static List<MimeMessage> mailTo(String email) throws Exception {
-        List<MimeMessage> found = new ArrayList<>();
-        for (MimeMessage message : SMTP.getReceivedMessages()) {
-            if (message.getRecipients(Message.RecipientType.TO)[0].toString().equals(email)) {
-                found.add(message);
-            }
-        }
-        return found;
+        return TestMail.to(email, TestMail.RESET_SUBJECT);
     }
 
-    /** 발송은 요청과 분리되어 있으므로 도착을 기다린다. count번째 메일의 코드를 돌려준다. */
     private static String awaitCode(String email, int count) throws Exception {
-        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (System.nanoTime() < deadline) {
-            List<MimeMessage> messages = mailTo(email);
-            if (messages.size() >= count) {
-                MimeMessage message = messages.get(count - 1);
-                assertEquals("noreply@clothic.test", message.getFrom()[0].toString());
-                assertEquals("[Clothic] 비밀번호 재설정 코드", message.getSubject());
-                Matcher matcher = CODE.matcher((String) message.getContent());
-                assertTrue(matcher.find(), "메일 본문에 6자리 코드가 있다");
-                return matcher.group(1);
-            }
-            Thread.sleep(50);
-        }
-        throw new AssertionError("reset mail did not arrive");
+        return TestMail.awaitCode(email, TestMail.RESET_SUBJECT, count);
     }
 
     private static String wrong(String code) {
-        return "%06d".formatted((Integer.parseInt(code) + 1) % 1_000_000);
+        return TestMail.wrong(code);
+    }
+
+    @Test
+    void resetOnAnUnverifiedAccountAlsoVerifiesTheEmail() throws Exception {
+        String email = newEmail();
+        assertEquals(202, post("/api/auth/signup", credentials(email, PASSWORD)).statusCode());
+        assertEquals(403, login(email, PASSWORD), "확인 전에는 로그인할 수 없다");
+
+        assertEquals(202, requestReset(email));
+        assertEquals(204, confirm(email, awaitCode(email, 1), NEW_PASSWORD));
+        assertEquals(200, login(email, NEW_PASSWORD), "재설정 코드도 메일 소유를 확인한다");
     }
 
     @Test
@@ -223,7 +181,7 @@ class PasswordResetApiTest {
         assertEquals(202, requestReset(email));
         String code = awaitCode(email, 1);
 
-        admin.update("update public.password_reset_codes set expires_at = now() - interval '1 second' where user_id = ?",
+        admin.update("update public.email_codes set expires_at = now() - interval '1 second' where user_id = ?",
                 UUID.fromString(userId));
         assertEquals(400, confirm(email, code, NEW_PASSWORD));
         assertEquals(200, login(email, PASSWORD));
@@ -240,7 +198,7 @@ class PasswordResetApiTest {
         Thread.sleep(300);
         assertEquals(1, mailTo(email).size(), "짧은 시간 안의 재요청은 메일을 다시 보내지 않는다");
 
-        admin.update("update public.password_reset_codes set created_at = now() - interval '2 minutes' where user_id = ?",
+        admin.update("update public.email_codes set created_at = now() - interval '2 minutes' where user_id = ?",
                 UUID.fromString(userId));
         assertEquals(202, requestReset(email));
         String second = awaitCode(email, 2);

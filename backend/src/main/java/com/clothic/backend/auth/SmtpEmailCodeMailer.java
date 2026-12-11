@@ -14,23 +14,23 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.stereotype.Component;
 
 /**
- * 표준 SMTP로 재설정 코드를 보낸다(S-04). 2026-12-11 사용자 결정으로 운영은 Gmail SMTP를 쓰며, 업체를 바꿔도
+ * 표준 SMTP로 메일 코드를 보낸다(S-04·S-10). 2026-12-11 사용자 결정으로 운영은 Gmail SMTP를 쓰며, 업체를 바꿔도
  * spring.mail.* 설정만 바꾸면 된다. 발송은 별도 스레드 하나에서 순서대로 처리한다. 로그에는 주소·코드를 남기지 않는다.
  */
 @Component
-class SmtpPasswordResetMailer implements PasswordResetMailer, DisposableBean {
+class SmtpEmailCodeMailer implements EmailCodeMailer, DisposableBean {
 
-    private static final Logger log = LoggerFactory.getLogger(SmtpPasswordResetMailer.class);
+    private static final Logger log = LoggerFactory.getLogger(SmtpEmailCodeMailer.class);
 
     private final JavaMailSender sender;
-    private final PasswordResetProperties properties;
+    private final EmailCodeProperties properties;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "password-reset-mail");
+        Thread thread = new Thread(runnable, "email-code-mail");
         thread.setDaemon(true);
         return thread;
     });
 
-    SmtpPasswordResetMailer(ObjectProvider<JavaMailSender> sender, PasswordResetProperties properties) {
+    SmtpEmailCodeMailer(ObjectProvider<JavaMailSender> sender, EmailCodeProperties properties) {
         this.sender = sender.getIfAvailable();
         this.properties = properties;
     }
@@ -45,24 +45,37 @@ class SmtpPasswordResetMailer implements PasswordResetMailer, DisposableBean {
     }
 
     @Override
-    public void send(String email, String code) {
+    public void send(String email, String code, Purpose purpose) {
+        long minutes = properties.codeTtl().toMinutes();
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(properties.from());
         message.setTo(email);
-        message.setSubject("[Clothic] 비밀번호 재설정 코드");
-        message.setText("""
-                Clothic 비밀번호 재설정 코드입니다.
+        if (purpose == Purpose.EMAIL_VERIFICATION) {
+            message.setSubject("[Clothic] 이메일 확인 코드");
+            message.setText("""
+                    Clothic 가입을 마치려면 아래 코드를 앱에 입력해주세요.
 
-                %s
+                    %s
 
-                앱의 비밀번호 재설정 화면에 입력해주세요. 코드는 %d분 동안 한 번만 쓸 수 있어요.
-                요청하지 않았다면 이 메일을 무시하세요. 비밀번호는 바뀌지 않습니다.
-                """.formatted(code, properties.codeTtl().toMinutes()));
+                    코드는 %d분 동안 한 번만 쓸 수 있어요.
+                    가입하지 않았다면 이 메일을 무시하세요. 확인하지 않은 계정으로는 로그인할 수 없습니다.
+                    """.formatted(code, minutes));
+        } else {
+            message.setSubject("[Clothic] 비밀번호 재설정 코드");
+            message.setText("""
+                    Clothic 비밀번호 재설정 코드입니다.
+
+                    %s
+
+                    앱의 비밀번호 재설정 화면에 입력해주세요. 코드는 %d분 동안 한 번만 쓸 수 있어요.
+                    요청하지 않았다면 이 메일을 무시하세요. 비밀번호는 바뀌지 않습니다.
+                    """.formatted(code, minutes));
+        }
         executor.execute(() -> {
             try {
                 sender.send(message);
             } catch (MailException e) {
-                log.warn("password reset mail was not sent: {}", e.getClass().getSimpleName());
+                log.warn("email code mail was not sent: {}", e.getClass().getSimpleName());
             }
         });
     }

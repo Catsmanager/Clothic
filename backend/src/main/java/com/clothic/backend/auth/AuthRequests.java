@@ -28,7 +28,11 @@ final class AuthRequests {
     record PasswordReset(String email, String code, String newPassword) {
     }
 
-    private static final Pattern RESET_CODE = Pattern.compile("^[0-9]{6}$");
+    /** 가입 이메일 확인(S-10). 가입할 때 쓴 비밀번호와 메일로 보낸 코드를 함께 받는다. */
+    record EmailVerification(String email, String password, String code) {
+    }
+
+    private static final Pattern EMAIL_CODE = Pattern.compile("^[0-9]{6}$");
 
     private AuthRequests() {
     }
@@ -70,8 +74,8 @@ final class AuthRequests {
         return token;
     }
 
-    /** 재설정 메일 요청: 이메일 형식만 검사한다. 가입 여부는 응답에 드러내지 않는다. */
-    static String passwordResetEmail(Map<String, Object> body) {
+    /** 코드 메일 요청(재설정·가입 확인): 이메일 형식만 검사한다. 가입 여부는 응답에 드러내지 않는다. */
+    static String codeRequestEmail(Map<String, Object> body) {
         requireKeys(body, Set.of("email"));
         String email = normalizeEmail(string(body, "email"));
         requireValidEmail(email);
@@ -91,8 +95,18 @@ final class AuthRequests {
         return new PasswordReset(email, string(body, "code").strip(), password);
     }
 
-    static boolean isResetCodeShape(String code) {
-        return RESET_CODE.matcher(code).matches();
+    /** 가입 확인: 비밀번호는 로그인처럼 형태만 본다. 코드 형식이 틀린 경우는 틀린 코드와 같게 다룬다. */
+    static EmailVerification emailVerification(Map<String, Object> body) {
+        requireKeys(body, Set.of("email", "password", "code"));
+        Credentials credentials = new Credentials(normalizeEmail(string(body, "email")), string(body, "password"));
+        if (credentials.email().isEmpty() || credentials.password().isEmpty()) {
+            throw new IllegalArgumentException("email and password are required");
+        }
+        return new EmailVerification(credentials.email(), credentials.password(), string(body, "code").strip());
+    }
+
+    static boolean isEmailCodeShape(String code) {
+        return EMAIL_CODE.matcher(code).matches();
     }
 
     static boolean passwordTooLong(String password) {

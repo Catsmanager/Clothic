@@ -22,6 +22,8 @@ import { useOutfitStore } from './outfitStore'
 // 인증 액션 결과: 화면에서 에러 메시지 표시에 사용한다.
 type AuthResult = { error: string | null }
 type SignUpResult = AuthResult & { needsEmailConfirmation?: boolean }
+// 서버 로그인 모드에서 비밀번호는 맞지만 이메일 확인이 남은 계정(S-10)이면 needsEmailVerification=true.
+type SignInResult = AuthResult & { needsEmailVerification?: boolean }
 // 코드 재설정 결과: 비밀번호는 바뀌었지만 이어진 로그인이 실패하면 signedIn=false.
 type PasswordResetResult = AuthResult & { signedIn?: boolean }
 // 콜백 결과: 비밀번호 재설정(recovery) 링크면 recovery=true로 알려 새 비밀번호 화면으로 보낸다.
@@ -59,6 +61,8 @@ export interface AuthSession {
 
 // 서버 로그인 모드에서 아직 옮기지 않은 기능(S-05·S-06)과 Supabase 전용 경로.
 const SERVER_MODE_UNSUPPORTED = '서버 로그인에서는 아직 지원하지 않는 기능이에요.'
+// 메일 코드 확인은 서버 로그인 모드에서만 쓴다. Supabase 모드는 메일 링크를 쓴다.
+const SERVER_ONLY_CODE = '이 로그인 방식에서는 메일의 링크로 확인해주세요.'
 
 interface AuthState {
   session: AuthSession | null
@@ -72,7 +76,11 @@ interface AuthState {
   initialize: () => Promise<void>
   completeOnboarding: () => Promise<void>
   signUpWithEmail: (email: string, password: string) => Promise<SignUpResult>
-  signInWithEmail: (email: string, password: string) => Promise<AuthResult>
+  signInWithEmail: (email: string, password: string) => Promise<SignInResult>
+  // 서버 로그인 모드 전용(S-10): 확인을 기다리는 이메일, 코드 확인(성공하면 로그인), 코드 재발송.
+  getPendingVerificationEmail: () => string | null
+  verifyEmailCode: (code: string) => Promise<AuthResult>
+  resendEmailVerification: () => Promise<AuthResult>
   signInWithKakao: () => Promise<AuthResult>
   signInWithApple: () => Promise<AuthResult>
   sendPasswordReset: (email: string) => Promise<AuthResult>
@@ -187,9 +195,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signUpWithEmail: async (email, password) => {
     if (isServerMode()) {
-      // 서버 가입은 메일 확인 없이 바로 로그인된다(이메일 소유 확인은 S-10).
+      // 서버 가입은 메일로 받은 코드를 확인해야 로그인된다(S-10, verifyEmailCode).
       const { error } = await getServerAuth().signUp(email, password)
-      return { error, needsEmailConfirmation: false }
+      return error ? { error } : { error: null, needsEmailConfirmation: true }
     }
     const redirectTo = Linking.createURL('auth/callback')
     const { data, error } = await supabase.auth.signUp({
@@ -213,6 +221,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (error) return { error: error.message }
     if (data.session) set({ session: data.session, user: data.session.user })
     return { error: null }
+  },
+
+  getPendingVerificationEmail: () =>
+    isServerMode() ? getServerAuth().getPendingVerificationEmail() : null,
+
+  verifyEmailCode: async (code) => {
+    if (!isServerMode()) return { error: SERVER_ONLY_CODE }
+    return getServerAuth().verifyEmail(code)
+  },
+
+  resendEmailVerification: async () => {
+    if (!isServerMode()) return { error: SERVER_ONLY_CODE }
+    return getServerAuth().resendEmailVerification()
   },
 
   // 카카오 OAuth: 외부 브라우저에서 인증 후 리다이렉트된 code를 세션으로 교환한다.
