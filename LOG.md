@@ -1,5 +1,14 @@
 # LOG
 
+## 2026-12-13 — R-01 main 병합 보호 설정 (#256)
+
+- 사용자 선택(2026-12-13): main 직접 push 금지, PR 필수, 앱·서버 CI 두 검사 통과 필수. 1인 개발이라 리뷰 승인은 요구하지 않고, 관리자에게도 적용한다.
+- 기준 main `f016509`과 `chore/256-protect-main` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 적용: `gh api -X PUT repos/Catsmanager/Clothic/branches/main/protection` — 필수 검사 `Static · Core flow · Habit proxy`·`Spring Boot · Java 25`(GitHub Actions 앱 ID 15368의 결과만 인정, 같은 이름의 다른 앱 보고로 통과시킬 수 없게), `enforce_admins: true`, 필요 승인 0, 강제 push·삭제 금지, strict(최신 main 반영 요구) 끔. 두 작업은 `ci.yml`에서 경로 필터 없이 모든 PR에 실행됨을 먼저 확인했다(필터가 있으면 해당 PR이 영원히 대기한다).
+- 확인: 재조회로 설정값 일치. main 직접 push는 `GH006 Protected branch update failed`(Changes must be made through a pull request, 2 of 2 required status checks are expected)로 거부, PR #257의 검사 대기 중 `gh pr merge`는 base branch policy로 거부, 두 시도 뒤 main은 `f016509` 그대로였다. 관리자 우회 병합(`--admin`)은 실제로 시도하지 않았고 `enforce_admins: true` 설정값으로만 확인했다.
+- 운영 메모: CI 작업 이름을 바꾸면 필수 검사가 계속 대기하므로 보호 설정의 이름도 같은 작업에서 바꾼다(운영 가이드 6절에 기록). 기존 작업 흐름(PR → CI 통과 → `gh pr merge --merge`)은 그대로 쓸 수 있다.
+- 변경 파일: `docs/operations/CICD.md`, `plan.md`, `LOG.md`. 코드 변경 없음(검증 명령 생략).
+
 ## 2026-12-11 — S-10 가입 시 이메일 소유 확인 (#254)
 
 - S-04 작업 중 서버 가입은 메일 확인 없이 바로 로그인되어 남의 주소로 가입할 수 있음을 발견해 S-10으로 등록했다. 사용자 결정(2026-12-11): 가입하면 6자리 코드를 메일로 보내고 확인해야 로그인된다(확인 전 로그인 불가).
