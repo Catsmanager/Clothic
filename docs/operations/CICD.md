@@ -101,12 +101,14 @@ Actions에서 `Release iOS to TestFlight`를 선택하고 **main의 workflow**�
 2026-11-10 읽기 전용 확인 결과:
 
 - `main`에는 브랜치 보호 설정이 없었다. CI를 실행하는 것과 통과를 병합 필수 조건으로 강제하는 것은 다르다.
+- 2026-12-13 R-01([#256](https://github.com/Catsmanager/Clothic/issues/256))에서 `main` 브랜치 보호를 설정했다: PR 필수(필요 승인 0 — 1인 개발), 필수 검사 `Static · Core flow · Habit proxy`·`Spring Boot · Java 25`(GitHub Actions 앱이 보고한 결과만 인정), 관리자에게도 적용, 강제 push·브랜치 삭제 금지, 최신 main 반영 요구(strict)는 끔(충돌은 GitHub가 여전히 막는다). 직접 push 거부와 검사 대기 중 병합 거부를 실제로 확인했다. 설정 조회: `gh api repos/Catsmanager/Clothic/branches/main/protection`.
+- 이 설정 때문에 CI 작업 이름(`ci.yml`의 `name:`)을 바꾸면 필수 검사가 영원히 대기 상태가 된다. 이름을 바꿀 때는 보호 설정의 필수 검사 이름도 같은 작업에서 바꾼다.
 - `app-store` 환경은 존재하지만 protection rules는 비어 있었다. 환경 이름을 workflow에 적었다고 승인자가 자동으로 생기지 않는다.
 - 버전 릴리스 workflow는 #182에서 main에 병합됐다. 실제 빌드·TestFlight·스토어 공개 검증은 아직 별도 작업이다.
 
 후속 적용 항목:
 
-- [ ] main 병합 규칙에서 PR과 필수 CI 검사를 요구할지 설정한다. 1인 개발에서 본인이 승인할 수 없는 필수 리뷰어 수를 임의로 지정하지 않는다.
+- [x] main 병합 규칙에서 PR과 필수 CI 검사를 요구할지 설정한다. 1인 개발에서 본인이 승인할 수 없는 필수 리뷰어 수를 임의로 지정하지 않는다. (2026-12-13 R-01 적용)
 - [ ] 실제 업로드 전에 `app-store`의 승인자·태그 허용 정책을 확인하고 필요한 값을 설정한다.
 - [ ] 새 workflow가 포함된 main 커밋으로 버전 준비·Release 게시·EAS 빌드·TestFlight 처리까지 검증한다.
 - [ ] 실제 공개 버전·커밋·빌드 ID를 App Store Connect와 대조해 기록한다.
