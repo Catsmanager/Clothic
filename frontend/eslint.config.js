@@ -1,4 +1,4 @@
-// Expo 56 + ESLint 9 flat config
+// Expo 57 + ESLint 9 flat config
 // https://docs.expo.dev/guides/using-eslint/
 const { defineConfig } = require('eslint/config')
 const expoConfig = require('eslint-config-expo/flat')
