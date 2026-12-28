@@ -8,9 +8,9 @@
 * Routing: Expo Router
 * State Management: Zustand
 * Storage: Supabase DB (AsyncStorage 미사용)
-* Auth: Supabase Auth (이메일/비밀번호 + 카카오 OAuth)
-* 현재 앱의 인증·데이터: Supabase (PostgreSQL + RLS)
-* 마이그레이션 서버: `backend/`의 Java 25 + Spring Boot (상태 확인만 구현, 앱·DB 연결 전)
+* Auth: 기본은 Supabase Auth(이메일/비밀번호·카카오·Apple), 선택 서버 모드(`EXPO_PUBLIC_AUTH_MODE=server`)에서는 백엔드 자체 이메일 인증(가입 확인·로그인·비밀번호 재설정·계정 삭제) 지원
+* 현재 앱의 인증·데이터: 기본 경로는 Supabase(PostgreSQL + RLS), `EXPO_PUBLIC_CLOTHIC_API_URL` 설정 시 옷·코디·프로필·알림 API를 Spring Boot 서버로 호출
+* 마이그레이션 서버: `backend/`의 Java 25 + Spring Boot 4 서버(F-01~F-18, S-01~S-04, S-10 로컬·테스트 구현 완료; 운영 배포 R-02·자체 DB 운영 S-07·Apple/Kakao 서버 로그인 S-05·S-06·Supabase 제거 S-08은 미완료)
 * Styling: React Native StyleSheet
 
 ---
@@ -58,8 +58,8 @@ Clothic/
 │   ├── app/                # Expo Router 화면·인증 가드
 │   ├── components/         # 공통 UI·아바타
 │   ├── hooks/
-│   ├── lib/                # Supabase 클라이언트·조회 보조 함수
-│   ├── stores/             # authStore·itemStore·outfitStore
+│   ├── lib/                # Supabase 클라이언트·서버 API/인증 클라이언트·조회 보조 함수
+│   ├── stores/             # authStore·itemStore·outfitStore·notificationStore·notificationPrefsStore
 │   ├── constants/          # 카탈로그·디자인 상수
 │   ├── assets/
 │   ├── types/
@@ -101,4 +101,7 @@ Clothic/
 ```
 EXPO_PUBLIC_SUPABASE_URL=
 EXPO_PUBLIC_SUPABASE_ANON_KEY=
+# 선택: Spring Boot 서버 API 및 자체 이메일 인증 모드
+EXPO_PUBLIC_CLOTHIC_API_URL=
+EXPO_PUBLIC_AUTH_MODE=
 ```

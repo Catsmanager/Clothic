@@ -15,6 +15,10 @@
 - Supabase (Auth + DB)
 - expo-secure-store
 - expo-web-browser
+- Java 25 (backend)
+- Spring Boot 4 (backend)
+- Flyway (backend)
+- PostgreSQL (backend)
 
 ## 문서
 

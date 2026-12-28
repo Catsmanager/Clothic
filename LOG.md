@@ -1,5 +1,14 @@
 # LOG
 
+## 2026-12-28 — P-10 로컬 포맷 검사 복구·문서 현황 동기화 (#258)
+
+- 사용자 결정(2026-12-28): 구버전 기준(chore/191-root-docs, Java 21 CI, P-09 번호 충돌)으로 열려 있던 PR #196과 이슈 #195를 닫고, 로컬 포맷 검사 복구 및 오래된 프로젝트 문서 현황 동기화를 먼저 진행한다.
+- 기준 main `1b9d3d6`과 `docs/258-sync-docs-and-prettier-ignore` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 정리: PR #196과 이슈 #195 종료(원격 브랜치는 유지). `.prettierignore`에 `.github/modernize/`를 추가해 로컬 미추적 업그레이드 도구 파일 때문에 Prettier 검사가 실패하던 문제를 해소했다(디스크 파일 자체는 유지).
+- 문서 동기화: `README.md`, `docs/architecture/ARCHITECTURE.md`, `backend/README.md`, `CLAUDE.md`, `frontend/.env.example`, `plan.md`의 현황 서술을 최신 `main`(F-01~F-18, S-01~S-04, S-10, R-01, J-01, B-03 로컬·테스트 완료, 미배포 상태) 기준으로 맞췄다. `CLAUDE.md`의 `# 절대규칙`과 워크플로우 지침은 변경하지 않았다(Supabase 제거는 S-08 범위).
+- 검증: `EXPO_NO_TELEMETRY=1 npm --prefix frontend run check` 통과(typecheck·lint·format·avatar 36종·핵심 168/168·흐름 8/8·하네스 6/6), `node frontend/scripts/check-release.mjs versions` → `version=1.1.1`, 수정한 Markdown 5개 상대 링크 28개 검사 깨진 링크 0건, `git diff --check` 통과. 앱·서버 실행 코드 변경 없음(로컬 Maven verify 생략, PR의 `Spring Boot · Java 25` CI에서 확인).
+- 변경 파일: `.prettierignore`, `README.md`, `docs/architecture/ARCHITECTURE.md`, `backend/README.md`, `CLAUDE.md`, `frontend/.env.example`, `plan.md`, `LOG.md`.
+
 ## 2026-12-13 — R-01 main 병합 보호 설정 (#256)
 
 - 사용자 선택(2026-12-13): main 직접 push 금지, PR 필수, 앱·서버 CI 두 검사 통과 필수. 1인 개발이라 리뷰 승인은 요구하지 않고, 관리자에게도 적용한다.

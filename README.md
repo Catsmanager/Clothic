@@ -21,7 +21,7 @@ npm ci
 npm start
 ```
 
-앱 환경변수는 `frontend/.env.example`을 참고해 `frontend/.env.local`에 설정한다. 기존 앱은 계속 Supabase Auth·데이터베이스를 사용한다.
+앱 환경변수는 `frontend/.env.example`을 참고해 `frontend/.env.local`에 설정한다. 기본 앱은 Supabase Auth·데이터베이스를 사용하며, 선택적으로 `EXPO_PUBLIC_CLOTHIC_API_URL`로 Spring Boot 서버 API를, `EXPO_PUBLIC_AUTH_MODE=server`로 자체 이메일 인증을 연결할 수 있다.
 
 ## 서버 실행
 
@@ -30,7 +30,7 @@ cd backend
 ./mvnw spring-boot:run
 ```
 
-현재 `GET /api/health`만 제공한다. 인증·데이터베이스·앱 연결은 후속 작업이다. 자세한 실행 방법은 [서버 안내](backend/README.md)를 참고한다.
+상태 확인·내 옷·코디·프로필·알림 API(F-01~F-18)와 서버 소유 스키마(Flyway)·자체 이메일 가입/확인/로그인/비밀번호 재설정(S-01~S-04, S-10)이 로컬·테스트 기준으로 구현되어 있다. Apple·Kakao 서버 로그인(S-05·S-06), 운영 배포(R-02), 자체 DB 운영(S-07)은 후속 작업이다. 자세한 실행 방법은 [서버 안내](backend/README.md)를 참고한다.
 
 ## 검증
 
