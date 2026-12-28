@@ -1,5 +1,15 @@
 # LOG
 
+## 2026-12-28 — P-11 프론트엔드 Expo SDK 57 정렬·Hermes V1 회귀 해소·비파괴 보안 패치 (#260)
+
+- 기준 main `e6222c5`와 `chore/260-frontend-deps-security-update` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 배경: 초기 SDK 56 패치 업데이트 중 `expo-doctor@1.20.6` 신규 검사에서 `expo@56.0.24` / `react-native@0.85.3`의 Hermes V1 메모리 회귀가 확인되었고(21/22), `expo-router` optional peer(`react-native-reanimated@4.9.0`)와 `react-native@0.85.3` 충돌로 `npm audit fix`가 실패했다.
+- 변경: Expo SDK 57 공식 `bundledNativeModules.json` 기준으로 정렬(`expo ~57.0.34`, `react-native 0.86.3`, `expo-apple-authentication ~57.0.2`, `expo-constants ~57.0.25`, `expo-crypto ~57.0.4`, `expo-font ~57.0.4`, `expo-linking ~57.0.14`, `expo-location ~57.0.24`, `expo-router ~57.0.32`, `expo-secure-store ~57.0.4`, `expo-status-bar ~57.0.1`, `expo-web-browser ~57.0.3`, `eslint-config-expo ~57.0.2`), 비파괴 최신화(`@supabase/supabase-js ^2.121.0`, `zustand ^5.1.1`, `react-native-web ~0.21.4`, `@types/react ~19.2.18`, `eslint ^9.39.5`, `eslint-config-prettier ^10.2.0`, `expo-doctor ^1.20.6`, `tsx ^4.23.16`), `overrides`(`react-native-reanimated: 4.5.1`, `react-native-worklets: 0.10.1`) 추가, `frontend/eslint.config.js` 주석 갱신. `prettier@3.10.3`은 미수정 파일 2건 포매팅 불일치를 유발해 `3.8.3`으로 유지했다.
+- 보안 감사(`npm audit`): 36건(Critical 2·High 18·Moderate 16) → 10건(Critical 0·High 5·Moderate 5). `cross-spawn`·`shell-quote` Critical 2건, `zod`·`brace-expansion` High 등 해소. 잔여 10건(`css-what`·`domutils` / `react-native-svg`, `decode-uri-component` / `expo-router@57`, `minimatch` / `@expo/fingerprint`)은 다운그레이드 또는 추가 메이저 변경이 필요해 미적용.
+- 검증: PR #261 첫 CI에서 `npm ci`가 기존 lockfile의 `0.85.3` 하위 패키지 불일치를 잡아 `frontend/node_modules`와 `package-lock.json`을 모두 제거한 뒤 재생성(`0.85.3` 잔여 0건, 846개 패키지)하고 로컬 `npm --prefix frontend ci` 성공을 직접 확인했다. `CI=1 EXPO_NO_TELEMETRY=1 npm --prefix frontend run verify:environment` 통과(`expo install --check` 최신, `expo-doctor` 21/21, Hermes V1 회귀 경고 해소), `EXPO_NO_TELEMETRY=1 npm --prefix frontend run check` 전체 통과(typecheck·lint·format·avatar 36종·핵심 168/168·흐름 8/8·하네스 6/6), `EXPO_NO_TELEMETRY=1 npm --prefix frontend run vercel-build` 성공(`dist/`, 2.3MB), `node frontend/scripts/check-release.mjs versions` → `version=1.1.1`.
+- 남은 점: 실기기·EAS 네이티브 빌드는 R-03/R-04에서 별도 확인. Expo SDK 58, TS 7, ESLint 10 업그레이드는 범위 제외.
+- 변경 파일: `frontend/package.json`, `frontend/package-lock.json`, `frontend/eslint.config.js`, `plan.md`, `LOG.md`.
+
 ## 2026-12-28 — P-10 로컬 포맷 검사 복구·문서 현황 동기화 (#258)
 
 - 사용자 결정(2026-12-28): 구버전 기준(chore/191-root-docs, Java 21 CI, P-09 번호 충돌)으로 열려 있던 PR #196과 이슈 #195를 닫고, 로컬 포맷 검사 복구 및 오래된 프로젝트 문서 현황 동기화를 먼저 진행한다.
