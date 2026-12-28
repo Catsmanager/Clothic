@@ -16,7 +16,7 @@
 
 - 2026-11-13 사용자 결정: 최종 목표는 Supabase에서 독립해 로그인과 데이터 저장을 직접 만든 서버에서 처리하는 것이다. 기존 가입자·데이터는 옮기지 않고 새로 시작한다. 근거: [ADR-004](docs/architecture/ADR.md#adr-004-supabase에서-독립해-로그인과-데이터-저장을-직접-운영한다). 독립 전환(S 항목)이 끝나기 전까지 현재 구현은 기존 Supabase Auth와 PostgreSQL을 사용한다.
 - 현재 main의 카탈로그/소유 아이템 분리 구현을 보존한다. 기존 상세 문서의 73c9863 분석은 과거 기준이므로 API 연결 전 현재 타입·동작과 대조한다.
-- 현재 구현 범위는 F-01~F-10의 서버 기동·인증·내 옷 조회·등록과 코디 목록·상세·저장·수정 전환, F-13 프로필 서버 경로와 P-05 디렉터리 분리다. F-11 이후 나머지 앱/API 전환은 아래 선행 조건에 따라 진행한다.
+- 현재 `main`은 준비(P-01~P-09)·기능 전환(F-01~F-18)·자체 DB 스키마 및 이메일 인증(S-01~S-04, S-10)·보호/런타임/CORS(R-01, J-01, B-03)까지 코드·테스트 기준으로 완료되었으며 모두 아직 미배포 상태다. 남은 소셜 서버 로그인·자체 DB 운영·Supabase 제거·배포·기존 버그(S-05~S-09, R-02~R-04, B-01~B-02)는 아래 선행 조건에 따라 진행한다.
 - F-05/F-06은 실제 Supabase 토큰·개발 DB와 연결한 store 조회·추가 실행 및 기존 조회 비교까지 확인했다. 운영 서버 배포와 실기기 전체 회귀는 R-02/R-04에서 별도로 확인한다.
 
 ## 준비 작업
@@ -31,6 +31,7 @@
 - [x] **P-07 홈 전용 컴포넌트 폴더 정리** — 홈 화면 전용 컴포넌트 6개를 `frontend/components/home/`, SaveOutfitSheet를 `save-outfit/`으로 옮기고 import를 갱신한다. AvatarCard는 v4 flow 검사 의존으로 제외한다. `npm run check`·웹 export 통과로 완료한다. 추적: [#190](https://github.com/Catsmanager/Clothic/issues/190).
 - [x] **P-08 루트 문서 정리** — USER_ACTION_ITEMS.md를 `docs/operations/`로 옮기고 참조를 갱신하며 `.gitignore`에 `.vscode/`를 추가한다. 문서 링크 확인으로 완료한다. 추적: [#191](https://github.com/Catsmanager/Clothic/issues/191).
 - [x] **P-09 PR 자동 병합 규칙** — 작업 완료 흐름을 PR 생성 → CI 통과 확인 → main 병합까지로 확장하고 CLAUDE.md·AGENTS.md·작업 스킬에 조건을 적는다. 문서 변경만이며 새 규칙으로 해당 PR을 병합해 완료한다. 추적: [#197](https://github.com/Catsmanager/Clothic/issues/197).
+- [x] **P-10 로컬 포맷 검사 복구·문서 현황 동기화** — 로컬 미추적 `.github/modernize/`로 인한 Prettier 실패를 `.prettierignore`로 해소하고, `README.md`·`docs/architecture/ARCHITECTURE.md`·`backend/README.md`·`plan.md`·`CLAUDE.md`·`frontend/.env.example`의 현황 서술을 최신 `main` 기준으로 맞춘다. 로컬 `npm --prefix frontend run check` 통과·상대 링크 검증·CI 통과로 완료한다. 추적: [#258](https://github.com/Catsmanager/Clothic/issues/258).
 
 ## 첫 옷 목록 전환
 
@@ -97,6 +98,7 @@
 | P-07 | 컴포넌트 7개 이동 후 `npm run check` 통과(typecheck·lint·format·핵심 28개·소유 계약 8/8·하네스 6개), 웹 export 성공 | [PR #193](https://github.com/Catsmanager/Clothic/pull/193) 병합(f3991f2) | 해당 없음 |
 | P-08 | 파일 이동·참조 2곳 갱신, 로컬 문서 링크 검사 통과, `git check-ignore .vscode` 확인. 코드 변경 없음 | [PR #194](https://github.com/Catsmanager/Clothic/pull/194) 병합(bc9c347) | 해당 없음 |
 | P-09 | 규칙 문서 3개 갱신, 코드 변경 없음 | [PR #198](https://github.com/Catsmanager/Clothic/pull/198) | 해당 없음 |
+| P-10 | `.prettierignore`에 `.github/modernize/` 제외 추가 및 문서 6종 현황 동기화. `EXPO_NO_TELEMETRY=1 npm --prefix frontend run check` 전체 통과(typecheck·lint·format·avatar·핵심 168/168·흐름 8/8·하네스 6/6), 버전 검사 `1.1.1`, 상대 링크 28개 중 깨진 링크 0건, `git diff --check` 통과. 구버전 PR #196·이슈 #195 종료 | 이슈 [#258](https://github.com/Catsmanager/Clothic/issues/258) | 해당 없음 |
 | R-02 준비 | 사용자 AWS 선택을 반영해 Lightsail 서울·1GB와 기존 Supabase 유지, 비용 경계·환경변수·HTTPS·관측·버전 복귀 검증 절차를 문서화. 코드 변경 없음. 실제 계정 접속·배포·복귀는 미검증이므로 미완료 유지 | 이슈 [#223](https://github.com/Catsmanager/Clothic/issues/223) | 미배포 |
 | R-01 | GitHub 브랜치 보호 적용(API로 PUT 후 재조회: 필수 검사 2개·GitHub Actions 앱 ID 15368, enforce_admins true, 필요 승인 0, 강제 push·삭제 금지, strict false). 실제 확인: main 직접 push → `GH006 Protected branch update failed`(Changes must be made through a pull request, 2 of 2 required status checks are expected) 거부, PR #257 검사 대기 중 `gh pr merge` → base branch policy로 거부. main은 f016509 그대로. 관리자 우회 시도는 하지 않았다(설정값으로만 확인). 문서만 변경, 코드 변경 없음 | 이슈 [#256](https://github.com/Catsmanager/Clothic/issues/256) | 해당 없음(GitHub 설정은 즉시 적용) |
 | S-10 | 사용자 결정(코드 확인 후 로그인). 가입 202(토큰 없음)·`POST /api/auth/verify-email/confirm·request`, 미확인 로그인 403(비밀번호 일치 시에만), 미확인 재가입은 비밀번호 교체·새 코드, 재설정 성공도 확인 처리. Flyway V4(`users.email_verified_at`, `password_reset_codes`→`email_codes`+용도). 앱: 가입·미확인 로그인 → `verify-email` 화면 → 로그인. Java 25 `clean verify`: 전환 전 스키마 144개 중 113 통과·31 건너뜀, 자체 스키마 143 통과·1 건너뜀(신규 8개: 가입 확인 7·미확인 계정 재설정 1, 기존 자체 인증 테스트는 실제 확인 흐름으로 계정 생성). 미확인 로그인 허용·비밀번호 확인 전 코드 소모·미확인 재가입 비밀번호 유지 변형은 각각 테스트 실패 확인 후 복구. 앱 핵심 168개·흐름·하네스 통과, 확인 후 대기 정보 유지 변형 실패 확인. 실제 확인: 로컬 서버+임시 PostgreSQL+SMTP 수신기+서버 모드 웹 번들 Playwright 15/15. 실제 Gmail 발송·실기기 미확인 | 이슈 [#254](https://github.com/Catsmanager/Clothic/issues/254) | 미배포 |

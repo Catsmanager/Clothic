@@ -8,6 +8,9 @@ assets/
 package-lock.json
 supabase/.temp/
 
+# 로컬 업그레이드 도구 생성물 (하위 .gitignore로 추적 제외됨)
+.github/modernize/
+
 # 손으로 작성·관리하는 문서는 포매팅 대상에서 제외 (의도된 레이아웃 보존)
 *.md
 docs/
