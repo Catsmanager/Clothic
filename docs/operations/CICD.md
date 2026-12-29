@@ -153,7 +153,7 @@ GitHub Actions 앱 명령과 EAS 명령은 `frontend/`에서 실행하며 `app.j
 4. **HTTPS 주소** — 고정 IP를 만든 뒤 도메인 관리 화면에서 하위 주소의 A 기록을 그 IP로 등록하고(사용자 작업), 그 주소로 인증서를 발급·자동 갱신한다. 등록·발급은 아직 하지 않았다.
 5. **앱 복귀 기준** — 서버 주소는 앱 빌드에 포함되므로 서버 장애 시 기존 Supabase 직접 경로로 돌아가려면 새 앱 빌드·심사가 필요하다. 단일 서버의 허용 중단 시간과, 서버 주소를 넣은 앱을 공개하는 시점(R-03)의 기준을 정한다.
 
-배포용 역할 초안(미실행). 현재 main의 서버가 실제로 실행하는 SQL과 개발 역할에서 확인한 권한에 맞춘 최소 범위다. 프로필 변경(`PATCH /api/profile`)은 앱 전환(F-14)에서 권한을 추가한다. 역할 이름은 예시이며, 비밀번호는 SQL 기록에 남지 않는 방법으로 설정한다.
+배포용 역할 초안(미실행). 현재 main의 서버가 실제로 실행하는 SQL과 개발 역할에서 확인한 권한에 맞춘 최소 범위다(F-13/F-14 프로필 변경 `PATCH /api/profile` 포함). 역할 이름은 예시이며, 비밀번호는 SQL 기록에 남지 않는 방법으로 설정한다.
 
 ```sql
 create role clothic_backend_prod login bypassrls
@@ -162,6 +162,7 @@ create role clothic_backend_prod login bypassrls
 grant usage on schema public to clothic_backend_prod;
 grant select, insert on public.items to clothic_backend_prod;
 grant select on public.profiles to clothic_backend_prod;
+grant update (daily_reminder_enabled, sleeping_wardrobe_enabled) on public.profiles to clothic_backend_prod;
 grant select, insert, delete on public.outfits to clothic_backend_prod;
 grant update (mood, memo, is_favorite) on public.outfits to clothic_backend_prod;
 grant select on public.notifications to clothic_backend_prod;
