@@ -363,7 +363,7 @@ Authorization: Bearer <사용자 접근 토큰>
 
 ## 버전과 범위
 
-- Java 25, Spring Boot `4.1.2`, 서버 개발 버전 `0.1.0-SNAPSHOT`을 사용한다. 앱 버전 `1.1.1`과 별도로 관리한다.
+- Java 25, Spring Boot `4.2.1`, 서버 개발 버전 `0.1.0-SNAPSHOT`을 사용한다. 앱 버전 `1.1.1`과 별도로 관리한다.
 - 프로젝트 골격과 Maven Wrapper는 [Spring Initializr](https://start.spring.io/)에서 생성했다. 생성 메타데이터가 제시한 `4.1.2.RELEASE`는 실제 Maven Central에 없어, 제공되는 `4.1.2`로 부모 버전을 고정했다.
 - [Boot 시스템 요구사항](https://docs.spring.io/spring-boot/system-requirements.html)은 Java 호환 범위의 근거다. 실제 실행 성공은 프로젝트 테스트·기동 결과로 별도 확인한다.
 - F-05 실제 연결 결과는 [실행 기록](../LOG.md)과 [.autoresearch/f05-live-verification.json](../.autoresearch/f05-live-verification.json)을 참고한다. 실기기 화면 확인과 운영 배포는 후속 기능이다.

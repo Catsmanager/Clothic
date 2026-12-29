@@ -1,5 +1,12 @@
 # LOG
 
+## 2026-12-28 — P-12 백엔드 Spring Boot 4.2.1 및 테스트 의존성 업데이트 (#262)
+
+- 기준 main `53c0b0f`와 `chore/262-backend-spring-boot-update` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 변경: `backend/pom.xml`의 `spring-boot-starter-parent` `4.1.2`→`4.2.1`, `embedded-postgres.version` `2.2.2`→`2.2.3`, `embedded-postgres-binaries.version` `17.11.0`→`17.12.0`, `greenmail` `2.1.3`→`2.1.19` 업데이트 및 `backend/README.md` 버전 표기 동기화. 무DB 기동(`/api/health`)에 필요한 `application.properties`의 `PostgreSQLDialect` 설정은 유지했다.
+- 검증: Java 25(`openjdk 25.0.5.1`) `./mvnw --batch-mode clean verify` 통과 — 전환 전 스키마 144건(113 통과·31 건너뜀·실패 0), 자체 스키마 144건(143 통과·1 건너뜀·실패 0), `BUILD SUCCESS`. 패키징된 `backend/target/backend-0.1.0-SNAPSHOT.jar`를 `127.0.0.1:18099`로 실행해 `GET /api/health` → `HTTP/1.1 200` `{"status":"ok"}` 응답 확인 후 정상 종료.
+- 변경 파일: `backend/pom.xml`, `backend/README.md`, `plan.md`, `LOG.md`.
+
 ## 2026-12-28 — P-11 프론트엔드 Expo SDK 57 정렬·Hermes V1 회귀 해소·비파괴 보안 패치 (#260)
 
 - 기준 main `e6222c5`와 `chore/260-frontend-deps-security-update` 원격 ref의 동일 SHA를 편집 전에 확인했다.
