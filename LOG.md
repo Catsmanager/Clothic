@@ -1,5 +1,12 @@
 # LOG
 
+## 2026-12-28 — P-13 GitHub Actions Node.js 24 LTS 업그레이드 및 배포 역할 초안 보정 (#264)
+
+- 기준 main `68db4e9`와 `chore/264-ci-node-24-lts` 원격 ref의 동일 SHA를 편집 전에 확인했다.
+- 변경: `.github/workflows/ci.yml`의 `node-version: 20`→`24`(필수 검사 이름 `Static · Core flow · Habit proxy`, `Spring Boot · Java 25` 유지), `.github/workflows/eas-build.yml`의 `node-version: 20` 3곳→`24`. `docs/operations/CICD.md`의 배포용 DB 역할 SQL 초안에 F-13/F-14 프로필 UPDATE 권한(`daily_reminder_enabled, sleeping_wardrobe_enabled`)을 추가하고 안내 문구를 최신화했다(실제 DB 실행 없음).
+- 검증: `EXPO_NO_TELEMETRY=1 npm --prefix frontend run check` 전체 통과(typecheck·lint·format·avatar 36종·핵심 168/168·흐름 8/8·하네스 6/6), `node frontend/scripts/check-release.mjs versions` → `version=1.1.1`, `git diff --check` 통과. Node.js 24 기반 CI 실행은 PR에서 확인.
+- 변경 파일: `.github/workflows/ci.yml`, `.github/workflows/eas-build.yml`, `docs/operations/CICD.md`, `plan.md`, `LOG.md`.
+
 ## 2026-12-28 — P-12 백엔드 Spring Boot 4.2.1 및 테스트 의존성 업데이트 (#262)
 
 - 기준 main `53c0b0f`와 `chore/262-backend-spring-boot-update` 원격 ref의 동일 SHA를 편집 전에 확인했다.
